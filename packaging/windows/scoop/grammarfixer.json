@@ -4,7 +4,7 @@
     "homepage": "https://github.com/mr-yeswise/grammar-fixer",
     "license": "MIT",
     "url": "https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe",
-    "hash": "TODO:sha256-of-GrammarFixer.exe-once-the-release-asset-exists",
+    "hash": "387ba8900b7ba9063c90c43efbd70313b0fa61b7fd2288262a58399dc556fced",
     "bin": [
         "GrammarFixer.exe"
     ],
