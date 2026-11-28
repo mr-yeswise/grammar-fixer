@@ -1,0 +1,46 @@
+PackageIdentifier: mr-yeswise.GrammarFixer
+PackageVersion: 1.3.0
+PackageLocale: en-US
+Publisher: GrammarFixer Contributors
+PublisherUrl: https://github.com/mr-yeswise
+PublisherSupportUrl: https://github.com/mr-yeswise/grammar-fixer/issues
+PackageName: GrammarFixer
+PackageUrl: https://github.com/mr-yeswise/grammar-fixer
+License: MIT
+LicenseUrl: https://github.com/mr-yeswise/grammar-fixer/blob/main/LICENSE
+ShortDescription: System-wide AI grammar correction for Windows (bring your own OpenAI-compatible endpoint)
+Description: >-
+  System-wide grammar correction for Windows, AI-only. Select text in any app
+  and correct it with a hotkey: the app sends the selection to the
+  OpenAI-compatible endpoint you configure (base URL and model, no vendor
+  default) and writes the result back in place. Prompts come from a shared
+  prompt spec: reference tokens such as @files, $skills, /commands, #123, URLs
+  and backticked spans are preserved, and the API key lives in Windows
+  Credential Manager. Lives in the system tray, starts with Windows, and works
+  everywhere that accepts text input.
+Moniker: grammarfixer
+Tags:
+  - grammar
+  - spelling
+  - writing
+  - productivity
+  - text
+  - ai
+  - openai
+Documentations:
+  - DocumentLabel: GitHub repository
+    DocumentUrl: https://github.com/mr-yeswise/grammar-fixer
+  - DocumentLabel: Release notes
+    DocumentUrl: https://github.com/mr-yeswise/grammar-fixer/blob/main/CHANGELOG.md
+InstallationNotes: >-
+  This is a portable app: winget copies GrammarFixer.exe to the local
+  packages folder and does not install a service or register an uninstaller
+  entry of its own. The exe is unsigned, so Windows SmartScreen may show a
+  "Windows protected your PC" warning on first run. Verify the SHA256 on the
+  release page (https://github.com/mr-yeswise/grammar-fixer/releases) matches
+  before choosing "More info" > "Run anyway". GrammarFixer ships no endpoint
+  or model of its own: set the base URL and model once in Settings and save
+  your API key there.
+ReleaseNotesUrl: https://github.com/mr-yeswise/grammar-fixer/releases
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

@@ -1,0 +1,86 @@
+name: Linux (Fedora)
+
+on:
+  push:
+    branches: [ main, grammar-fixer-linux-fedora ]
+    paths: [ 'linux/**', '.github/workflows/linux.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'linux/**', '.github/workflows/linux.yml' ]
+  release:
+    types: [ published ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:latest
+    steps:
+      - name: Install build tools
+        run: dnf -y install --setopt=install_weak_deps=False git python3 rpm-build systemd-rpm-macros
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The client suite needs no display, network or keyring: it runs against a
+      # local mock endpoint. The GUI suite needs a Wayland session and is run locally.
+      - name: Client tests
+        working-directory: linux
+        run: python3 -P tests/test_client.py
+
+      - name: Build RPM
+        working-directory: linux
+        run: ./packaging/build-rpm.sh
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grammarfix-rpm
+          path: linux/build/rpm/RPMS/noarch/*.rpm
+
+  # Same payload as the RPM, one file, no root: the application plus its prompt
+  # spec, run against the host's GTK4/libadwaita/PyGObject (see
+  # linux/packaging/appimage/README.md for why the GTK stack is not bundled).
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      # appimagetool refuses to run without desktop-file-validate.
+      - name: Install AppImage tooling
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build AppImage
+        working-directory: linux
+        run: bash ./packaging/appimage/build-appimage.sh
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grammarfix-appimage
+          path: linux/build/appimage/*.AppImage
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'release'
+    needs: [test-and-package, appimage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: grammarfix-rpm
+      - uses: actions/download-artifact@v4
+        with:
+          name: grammarfix-appimage
+      - name: Attach RPM and AppImage to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            *.rpm
+            *.AppImage

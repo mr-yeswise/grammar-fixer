@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# AppRun — entry point of the GrammarFixer AppImage.
+#
+# The AppImage carries the application (package, prompt spec, icons, desktop
+# entry); GTK4, libadwaita and PyGObject come from the host, exactly as they do
+# for install.sh. This script picks an interpreter that can really import them,
+# so `window` fails with one readable line instead of a traceback, while the CLI
+# keeps working on a host without GTK.
+#
+# Porting rule kept from install.sh / packaging/grammarfix.sh: the interpreter
+# is resolved to an absolute path (a venv's `python3` on PATH usually has no
+# `gi`) and is run with -P, so the current directory stays off sys.path.
+set -u
+
+APPDIR="${APPDIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}"
+LIBDIR="$APPDIR/usr/lib/grammarfix"
+
+export PYTHONPATH="$LIBDIR${PYTHONPATH:+:$PYTHONPATH}"
+export XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# Python 3.11: tomllib and -P
+VERSION_PROBE='import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
+
+# The GUI needs Gtk 4.0 + Adw 1 *and* libadwaita new enough for the widgets
+# ui.py uses: Adw.Spinner (1.6), Adw.PreferencesDialog (1.5),
+# Adw.ToolbarView (1.4). A typelib from an older lib still imports, so probe the
+# symbols rather than the version string.
+GUI_PROBE='
+import sys
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw
+sys.exit(0 if hasattr(Adw, "Spinner") and hasattr(Adw, "PreferencesDialog") else 1)
+'
+
+dep_hint() {
+  cat >&2 <<'EOF'
+the AppImage does not bundle GTK; the host needs GTK4 + libadwaita 1.6 or newer
+and the PyGObject bindings:
+
+  Fedora 45+   sudo dnf install python3-gobject gtk4 libadwaita
+  Debian/Ubuntu sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+               (Ubuntu 24.04 ships libadwaita 1.5 — too old for Adw.Spinner)
+  Arch         sudo pacman -S python-gobject gtk4 libadwaita
+
+On Fedora the RPM (grammarfix-<version>.fc45.noarch.rpm) pulls all of this in.
+EOF
+}
+
+py_python() { "$1" -c "$VERSION_PROBE" >/dev/null 2>&1; }
+py_gui() { "$1" -c "$GUI_PROBE" >/dev/null 2>&1; }
+
+# GRAMMARFIX_PYTHON overrides the search (absolute path); /usr/bin/python3 first
+# because that is the interpreter the distribution builds `gi` for.
+PY_GUI=""
+PY_ANY=""
+for cand in "${GRAMMARFIX_PYTHON:-}" /usr/bin/python3 python3 \
+            /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11; do
+  [ -n "$cand" ] || continue
+  exe="$(command -v "$cand" 2>/dev/null || true)"
+  [ -n "$exe" ] || continue
+  py_python "$exe" || continue
+  [ -n "$PY_ANY" ] || PY_ANY="$exe"
+  if py_gui "$exe"; then PY_GUI="$exe"; break; fi
+done
+
+# A bare `grammarfix-<version>-x86_64.AppImage` opens the window; every CLI
+# subcommand is passed through untouched.
+if [ "$#" -eq 0 ]; then set -- window; fi
+
+need_gui=0
+case "$1" in
+  window) need_gui=1 ;;
+esac
+
+if [ "$need_gui" -eq 1 ] && [ -z "$PY_GUI" ]; then
+  echo "grammarfix: no Python 3.11+ interpreter with GTK4 + libadwaita found." >&2
+  dep_hint
+  echo >&2
+  echo "The CLI needs no GTK: run this same file with --help, fix-selection, key, models." >&2
+  echo "Run 'selftest' for the full list of what the host is missing." >&2
+  echo "Wrong interpreter picked? Set GRAMMARFIX_PYTHON=/usr/bin/python3 and retry." >&2
+  exit 1
+fi
+
+PY="${PY_GUI:-$PY_ANY}"
+if [ -z "$PY" ]; then
+  echo "grammarfix: no Python 3.11 or newer found (tomllib and -P are required)." >&2
+  echo "  Fedora: sudo dnf install python3    Debian/Ubuntu: sudo apt install python3" >&2
+  exit 1
+fi
+
+exec "$PY" -P -m grammarfix "$@"

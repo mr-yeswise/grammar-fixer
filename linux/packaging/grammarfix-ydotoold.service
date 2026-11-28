@@ -1,0 +1,47 @@
+[Unit]
+Description=GrammarFixer input injection daemon (ydotool)
+Documentation=https://github.com/mr-yeswise/grammar-fixer
+# Runs per-user, so no root daemon and no group membership are needed. It needs
+# write access to /dev/uinput: on Fedora KDE that per-seat grant (uaccess) comes
+# from kde-connect's udev rule (40-kdeconnect-uinput.rules), not from systemd.
+# `grammarfix selftest` reports whether it is present.
+#
+# Bound to the graphical session, not default.target: with fast user switching
+# a daemon left running would keep its uinput handle and could type into the
+# next user's session.
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# explicit private socket (0600, in $XDG_RUNTIME_DIR) and keyboard only
+ExecStart=/usr/bin/ydotoold --socket-path=%t/.ydotool_socket --socket-perm=0600 --mouse-off
+Restart=on-failure
+RestartSec=2
+
+# sandbox: the daemon only needs /dev/uinput and its socket
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%t
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

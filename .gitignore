@@ -1,0 +1,43 @@
+# Build outputs
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+
+# Settings with secrets
+# (API key is in Credential Manager, not here)
+src/GrammarFixer/appsettings.local.json
+.env
+.env.*
+
+# AI-coder session dirs
+.zcode/
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Rider / VS
+.idea/
+*.DotSettings.user
+
+# NuGet
+*.nupkg
+packages/
+
+# Single-file publish output
+*.exe
+!src/**/*.exe
+
+# Linux port (python)
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+linux/**/config.toml
+linux/build/
+*.rpm

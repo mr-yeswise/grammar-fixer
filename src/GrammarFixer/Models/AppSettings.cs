@@ -1,0 +1,59 @@
+using System.Text.Json.Serialization;
+
+namespace GrammarFixer.Models;
+
+/// <summary>
+/// Persisted user settings. Unknown JSON members are skipped when loading, so a settings file
+/// written before v1.3 keeps working: its old <c>HotkeyEngine</c> engine-choice key is ignored
+/// (whatever value it holds) and the app always runs the AI path.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public class AppSettings
+{
+    public bool    Enabled               { get; set; } = true;
+    public bool    HotkeyOnlyMode        { get; set; } = false;
+    public bool    DebugMode             { get; set; } = false;
+    public int     DebounceMs            { get; set; } = 400;
+    public string  HotkeyTrigger         { get; set; } = "Ctrl+Alt+G";
+    public string  CorrectionWindowHotkey { get; set; } = "Ctrl+Alt+Shift+G";
+    public double  CorrectionWindowLeft  { get; set; } = -1;
+    public double  CorrectionWindowTop   { get; set; } = -1;
+    public UxMode  UxMode                { get; set; } = UxMode.OneClickRewrite;
+
+    // ── Target-app model (explicit, user-chosen target window) ──────────────────
+
+    /// <summary>Last selected target window process name (reselected on startup if found).</summary>
+    public string? TargetProcessName { get; set; }
+    /// <summary>Last selected target window title (for display/resume).</summary>
+    public string? TargetTitle       { get; set; }
+
+    // ── Floating toolbar geometry ───────────────────────────────────────────────
+
+    public double ToolbarLeft     { get; set; } = -1;
+    public double ToolbarTop      { get; set; } = -1;
+    public bool   ToolbarCollapsed { get; set; } = false;
+
+    // ── Quick-fix pill ──────────────────────────────────────────────────────────
+
+    /// <summary>Show the quick-fix pill near the caret when text is selected in the target app.</summary>
+    public bool ShowPillOnSelection { get; set; } = true;
+
+    // ── AI tier (the only correction engine in v1.3) ────────────────────────────
+
+    /// <summary>OpenAI-compatible base URL. Empty = not configured; the user supplies their own endpoint.</summary>
+    public string AiBaseUrl { get; set; } = "";
+
+    /// <summary>Model id. Empty = not configured; the user supplies their own model id.</summary>
+    public string AiModel { get; set; } = "";
+
+    /// <summary>AI request timeout in milliseconds.</summary>
+    public int AiTimeoutMs { get; set; } = 12_000;
+
+    /// <summary>Apply hotkey corrections automatically without any confirmation UI.</summary>
+    public bool AutoReplaceOnHotkey { get; set; } = true;
+
+    /// <summary>Apps that are never corrected.</summary>
+    public List<string> DeniedApps  { get; set; } = ["GrammarFixer", "devenv", "rider", "code"];
+    /// <summary>If empty, all apps are allowed except DeniedApps.</summary>
+    public List<string> AllowedApps { get; set; } = [];
+}

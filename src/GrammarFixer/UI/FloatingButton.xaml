@@ -1,0 +1,140 @@
+<Window x:Class="GrammarFixer.UI.FloatingButton"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GrammarFixer Chat Bar"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        Focusable="False"
+        IsHitTestVisible="True"
+        Opacity="0.96">
+
+  <Window.Resources>
+    <DropShadowEffect x:Key="BtnShadow"
+                      BlurRadius="12"
+                      ShadowDepth="3"
+                      Opacity="0.45"
+                      Color="#000000"/>
+  </Window.Resources>
+
+  <!-- Persistent floating grammar & prompt-enhance bar for chat input boxes -->
+  <Border x:Name="PillBorder"
+          Background="#18181B"
+          BorderBrush="#3F3F46"
+          BorderThickness="1"
+          CornerRadius="18"
+          Padding="8,5"
+          Effect="{StaticResource BtnShadow}"
+          MouseEnter="Pill_MouseEnter"
+          MouseLeave="Pill_MouseLeave">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <!-- Drag Grip -->
+      <Border Background="Transparent"
+              Cursor="SizeAll"
+              Padding="4,2"
+              ToolTip="Drag to dock next to your chat input box"
+              MouseLeftButtonDown="DragHandle_MouseDown">
+        <TextBlock Text="&#8942;&#8942;"
+                   FontSize="12"
+                   FontWeight="Bold"
+                   Foreground="#71717A"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <!-- Live Status Dot + Label -->
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,8,0">
+        <Ellipse x:Name="StatusDot"
+                 Width="7" Height="7"
+                 Fill="#22C55E"
+                 VerticalAlignment="Center"
+                 Margin="0,0,5,0"/>
+        <TextBlock x:Name="StatusLabel"
+                   Text="Ready"
+                   FontSize="11"
+                   Foreground="#A1A1AA"
+                   VerticalAlignment="Center"/>
+      </StackPanel>
+
+      <!-- 1-Click Fix Grammar Button -->
+      <Border x:Name="FixBtn"
+              Background="#5B4FE8"
+              CornerRadius="12"
+              Padding="9,4"
+              Margin="0,0,5,0"
+              Cursor="Hand"
+              ToolTip="Fix grammar &amp; typos in active chat box (Ctrl+Alt+G)"
+              MouseLeftButtonDown="FixBtn_Click">
+        <TextBlock Text="&#10024; Fix"
+                   FontSize="11.5"
+                   FontWeight="SemiBold"
+                   Foreground="White"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <!-- 1-Click Enhance Prompt Button -->
+      <Border x:Name="EnhanceBtn"
+              Background="#27272A"
+              BorderBrush="#52525B"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="9,4"
+              Margin="0,0,5,0"
+              Cursor="Hand"
+              ToolTip="Enhance prompt for clarity &amp; structure"
+              MouseLeftButtonDown="EnhanceBtn_Click">
+        <TextBlock Text="&#128640; Enhance"
+                   FontSize="11.5"
+                   FontWeight="SemiBold"
+                   Foreground="#E4E4E7"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <!-- 1-Click Undo / Revert Button (shown after Fix/Enhance) -->
+      <Border x:Name="UndoBtn"
+              Visibility="Collapsed"
+              Background="#3F3F46"
+              CornerRadius="12"
+              Padding="8,4"
+              Margin="0,0,5,0"
+              Cursor="Hand"
+              ToolTip="Revert chat box to original draft"
+              MouseLeftButtonDown="UndoBtn_Click">
+        <TextBlock Text="&#8617; Undo"
+                   FontSize="11"
+                   FontWeight="SemiBold"
+                   Foreground="#F4F4F5"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <!-- Open Side-by-Side Diff Editor -->
+      <Border Background="Transparent"
+              CornerRadius="10"
+              Padding="5,3"
+              Cursor="Hand"
+              ToolTip="Open Correction Window (Ctrl+Alt+Shift+G)"
+              MouseLeftButtonDown="EditorBtn_Click">
+        <TextBlock Text="&#9998;"
+                   FontSize="12"
+                   Foreground="#A1A1AA"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <!-- Open Settings -->
+      <Border Background="Transparent"
+              CornerRadius="10"
+              Padding="5,3"
+              Cursor="Hand"
+              ToolTip="GrammarFixer Settings"
+              MouseLeftButtonDown="SettingsBtn_Click">
+        <TextBlock Text="&#9881;"
+                   FontSize="12"
+                   Foreground="#A1A1AA"
+                   VerticalAlignment="Center"/>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

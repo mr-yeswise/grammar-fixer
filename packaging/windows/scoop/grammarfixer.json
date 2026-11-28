@@ -1,0 +1,18 @@
+{
+    "version": "1.3.0",
+    "description": "System-wide AI grammar correction for Windows: any OpenAI-compatible endpoint, no vendor default",
+    "homepage": "https://github.com/mr-yeswise/grammar-fixer",
+    "license": "MIT",
+    "url": "https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe",
+    "hash": "TODO:sha256-of-GrammarFixer.exe-once-the-release-asset-exists",
+    "bin": [
+        "GrammarFixer.exe"
+    ],
+    "shortcuts": [],
+    "checkver": {
+        "github": "https://github.com/mr-yeswise/grammar-fixer"
+    },
+    "autoupdate": {
+        "url": "https://github.com/mr-yeswise/grammar-fixer/releases/download/v$version$/GrammarFixer.exe"
+    }
+}

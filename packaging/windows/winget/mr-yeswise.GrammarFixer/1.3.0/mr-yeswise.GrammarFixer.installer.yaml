@@ -1,0 +1,16 @@
+PackageIdentifier: mr-yeswise.GrammarFixer
+PackageVersion: 1.3.0
+InstallerLocale: en-US
+Platform: windows
+MinimumOSVersion: 10.0.0.0.0
+Installers:
+  - Architecture: x64
+    InstallerType: portable
+    InstallerUrl: https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe
+    # TODO: replace with the SHA256 of the release asset (winget hash <file>), lowercase hex
+    InstallerSha256: TODO_FILL_AFTER_RELEASE
+    Scope: user
+    # TODO: set the release date (YYYY-MM-DD) when the v1.3.0 release is cut
+    # ReleaseDate:
+ManifestType: installer
+ManifestVersion: 1.6.0

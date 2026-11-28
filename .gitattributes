@@ -1,0 +1,4 @@
+# Shared prompt spec must be byte-identical on every OS (plugins repo drift check hashes it)
+prompts/** text eol=lf
+*.sh text eol=lf
+linux/packaging/appimage/AppRun text eol=lf

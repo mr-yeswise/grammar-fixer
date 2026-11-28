@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GrammarFixer
+GenericName=Grammar and prompt fixer
+Comment=Fix grammar or enhance a prompt with Groq — works in any app
+Exec=/usr/bin/grammarfix window
+Icon=grammarfix
+Terminal=false
+Categories=Utility;TextTools;
+Keywords=grammar;spelling;prompt;writing;ai;
+StartupNotify=true
+StartupWMClass=io.github.mr_yeswise.GrammarFixer
