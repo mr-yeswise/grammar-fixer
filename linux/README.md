@@ -1,16 +1,18 @@
 # GrammarFixer for Linux (Fedora 45 / KDE Plasma 6 Wayland)
 
-Port of the Windows app in `../src` (C#/WPF/.NET 8) to Fedora. Same idea:
-select text anywhere, press one key, get it fixed — plus a second mode the
-Windows build lacks, **prompt enhancement** (grammar fix + rewrite). Works with
-any OpenAI-compatible endpoint (Groq, a local router, Ollama).
+Port of the Windows app in `../src` (C#/WPF/.NET 8) to Fedora. Same idea and the
+same two modes: **fix** (grammar, spelling, punctuation) and **enhance** (fix,
+then rewrite as a prompt for an AI assistant), both driven by the shared prompt
+spec in `../prompts`. Works with any OpenAI-compatible endpoint (Groq, OpenAI, a
+local router, Ollama).
 
 By default the result goes to the **clipboard** and you paste it yourself
 (Ctrl+V, or Ctrl+Shift+V in a terminal). Typing it over the selection
 automatically is an opt-in setting.
 
 Stdlib-only Python (`urllib`, `tomllib`, `difflib`) + PyGObject/GTK4/libadwaita
-for the window. No pip, no venv, no bundled jars. Ships as an RPM.
+for the window. No pip, no venv, no bundled jars. Ships as an RPM and an
+AppImage.
 
 ---
 
@@ -22,7 +24,7 @@ for the window. No pip, no venv, no bundled jars. Ships as an RPM.
 | `SendInput` to replace in place | **copy** (`wl-copy --sensitive`); opt-in **ydotool** paste | A synthetic paste lands in whatever has focus — terminals included — so it is off by default. |
 | `WH_KEYBOARD_LL` global hook | **desktop shortcut** → `grammarfix fix-selection` | No global keyboard hooks on Wayland, by design. |
 | Windows Credential Manager (DPAPI) | **libsecret** (`secret-tool`), else 0600 file | KWallet is avoided on purpose: it pops a dialog on cold start. |
-| Local LanguageTool java server | **dropped** | Needs a JRE and ~400 MB of jars; v1.3 of the Windows app is AI-only too. |
+| Local LanguageTool java server | **not used** | Needs a JRE and ~200 MB of jars; the Windows app dropped it in v1.3 as well. |
 | Hardcodet tray icon | app-menu entry + on-demand window | A tray daemon buys nothing when the shortcut does the work. |
 
 ---
@@ -33,7 +35,7 @@ for the window. No pip, no venv, no bundled jars. Ships as an RPM.
 |---|---|
 | Distribution | Fedora 45 (the RPM is built for it). Other distributions work with `./install.sh` if they ship the packages below |
 | Desktop | A Wayland session. Tested on KDE Plasma 6; GNOME works for the window and the clipboard |
-| Runtime packages | `python3` (the system interpreter), `python3-gobject`, `gtk4`, `libadwaita` (1.8 or later), `wl-clipboard`, `libnotify`, `libsecret`. The RPM pulls all of them in |
+| Runtime packages | `python3` 3.11 or newer (the system interpreter), `python3-gobject`, `gtk4`, `libadwaita` (1.6 or later — `Adw.Spinner` is the floor), `wl-clipboard`, `libnotify`, `libsecret`. The RPM pulls all of them in |
 | Optional | `ydotool`, only for automatic paste |
 | AI endpoint | Any OpenAI-compatible API: Groq, OpenAI, Cerebras, a local router or Ollama. Remote endpoints must use HTTPS |
 | Building | `rpm-build` and `systemd-rpm-macros` for the RPM; nothing for `./install.sh` |
@@ -44,7 +46,7 @@ There is nothing to `pip install`: the app uses only the Python standard library
 
 ## Install — RPM (recommended)
 
-Download `grammarfix-<version>.fc45.noarch.rpm` from the
+Download `grammarfix-<version>-1.fc45.noarch.rpm` from the
 [latest release](https://github.com/mr-yeswise/grammar-fixer/releases/latest), then:
 
 ```bash
@@ -174,10 +176,14 @@ grammarfix setup-ydotool              # enable the per-user input daemon
 grammarfix selftest                   # PASS/FAIL per dependency
 ```
 
-There is no default endpoint: set one before first use. Any OpenAI-compatible endpoint works, for example Groq:
+There is no default endpoint: set one before first use. Any OpenAI-compatible
+endpoint works. Two examples — a hosted provider, and a local Ollama:
 
 ```
+# hosted, needs a key for that host
 grammarfix config --set base_url=https://api.groq.com/openai/v1 model=qwen/qwen3.8-27b
+grammarfix key --set
+# local, no key: plain http is accepted for loopback only
 grammarfix config --set base_url=http://127.0.0.1:11434/v1 model=qwen2.5:7b
 ```
 
@@ -186,8 +192,8 @@ grammarfix config --set base_url=http://127.0.0.1:11434/v1 model=qwen2.5:7b
 ## Modes
 
 **fix** — grammar, spelling, punctuation only. Original language, tone and
-line breaks are preserved; nothing is restyled. Ported verbatim from
-`src/GrammarFixer/Core/AiClient.cs`.
+line breaks are preserved; nothing is restyled. The instruction text is
+`prompts/grammar.md`, the same file the Windows app embeds.
 
 **enhance** — first corrects grammar, spelling and punctuation, then rewrites
 the text as a precise prompt for an AI assistant: states the goal and expected

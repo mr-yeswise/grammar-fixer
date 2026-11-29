@@ -1,12 +1,12 @@
 # GrammarFixer — Codebase Navigation Reference
 
-> **For AI agents:** Read this file first. It maps repo layout, runtime paths, build outputs, and how to debug AI-tier failures.
+> Navigation reference for the Windows app: repo layout, runtime paths, build outputs and how the AI tier fails.
 >
 > Last updated: 2026-11-28 | Windows app (v1.3.0): **AI-only** — every correction goes to a user-supplied OpenAI-compatible `/chat/completions` endpoint; nothing is bundled, no JRE, no local server process | Linux port: AI tier (OpenAI-compatible, no default endpoint or model) | Targets: `net8.0-windows` / `win-x64` **and** Fedora 45 · GTK4/libadwaita (`linux/`, v1.3.0)
 
 ---
 
-## Agent Quick Start
+## Quick start
 
 1. **WPF app entry:** `App.xaml.cs` → `SettingsService.Load()` → `AiClient` → `AppController` → tray icon.
 2. **Correction engine:** `Core/AiClient.cs` — HTTP POST to `{AiBaseUrl}/chat/completions`. There is no in-process engine and no child process; the app is useless without an endpoint + API key.
@@ -73,9 +73,9 @@ src/GrammarFixer/
 │   ├── AutostartHelper.cs        # Windows Run key registration
 │   └── CredentialService.cs      # API key in Windows Credential Manager (+ env-var fallback)
 ├── UI/
-│   ├── CorrectionWindow.xaml/.cs # Floating paste-and-correct window
-│   ├── OverlayWindow.xaml/.cs    # ReviewSuggestions overlay
-│   ├── FloatingButton.xaml/.cs   # Pill button near caret
+│   ├── CorrectionWindow.xaml/.cs # Floating paste-and-correct window (live diff)
+│   ├── OverlayWindow.xaml/.cs    # ReviewSuggestions overlay — built, but not wired into the pipeline in 1.3.0
+│   ├── FloatingButton.xaml/.cs   # Floating toolbar docked next to a chat box
 │   ├── SettingsWindow.xaml/.cs   # Settings UI
 │   ├── TrayIconManager.cs        # System tray icon + context menu
 │   ├── DiffColorConverter.cs     # DiffType → brush
@@ -154,7 +154,7 @@ Authorization: Bearer <key>
 ### Response handling (`AiClient.RunCompletionAsync`)
 
 - Strips `<think>…</think>` blocks, code fences and an echoed `<text>` wrapper.
-- Logs a warning when reference tokens (`%s`, `{}`, URLs, numbers…) were dropped.
+- Logs a warning when a reference token (`@file`, `$skill`, `/command`, `#123`, a URL or a backticked span) from the input is missing in the reply; the text is still returned.
 - Returns `CorrectionResult` with `Engine = CorrectionEngine.Ai`; returns `null` on HTTP/parse failure
   and the pipeline degrades gracefully (UI shows `API Error`).
 
@@ -163,6 +163,20 @@ Authorization: Bearer <key>
 `CorrectionPipeline` keeps an `LruCache<string, CorrectionResult>` (50 entries) keyed `"fix:" + text`
 and `"enh:" + text`; hits come back with `FromCache = true`. Each run cancels the previous
 `CancellationTokenSource` and starts a fresh 30 s one.
+
+### Text capture and apply (`Core/UiaHelper.cs`)
+
+| Step | Order tried |
+|---|---|
+| Read the selection | `TextPattern.GetSelection()` → clipboard `Ctrl+C` (no `Ctrl+A`) |
+| Replace the selection | `TextPattern` re-select, then `Ctrl+V` over the selection — always through the clipboard |
+| Read the focused field | `ValuePattern.Value` → `TextPattern.DocumentRange` → clipboard `Ctrl+A`/`Ctrl+C`, previous clipboard restored |
+| Write the focused field | `ValuePattern.SetValue` → clipboard `Ctrl+A`/`Ctrl+V` |
+| Key synthesis | `SendKeys.SendWait`, so no low-level input driver is needed |
+
+Electron and browser apps usually answer only through the clipboard step, which needs the target
+window focused. The log line names the pattern that was used (`UIA: GetSelectedText via TextPattern`,
+`… via Clipboard`), which is the quickest way to tell why a field was missed.
 
 ---
 
@@ -256,7 +270,7 @@ Expect a JSON completion. A 401/404 here is the same failure the app logs.
 
 ### 3. Use the built-in self-test
 
-Tray icon → **🧪 Self-Test** runs `AppController.RunSelfTest()` on
+Tray icon → **Self-Test** runs `AppController.RunSelfTest()` on
 `"i recieve the freind definately"` and reports PASS/FAIL per word with a message box. It hits the
 real endpoint — a failure means settings/key/network, not WPF.
 

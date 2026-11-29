@@ -1,49 +1,40 @@
 # GrammarFixer — Scoop manifest
 
-Manifest: `grammarfixer.json` (app name `grammarfixer`). The hash field is a **TODO placeholder** — fill it before the manifest is usable.
+Manifest: `grammarfixer.json` (app name `grammarfixer`), pinned to version 1.3.0.
 
-## Filling the hash
+## Install
 
-The hash must be the SHA256 of the exact release asset, in lowercase hex:
+The manifest lives in this repository, so no bucket is needed:
 
 ```powershell
-# from the release page URL, or after downloading GrammarFixer.exe:
+scoop install https://raw.githubusercontent.com/mr-yeswise/grammar-fixer/main/packaging/windows/scoop/grammarfixer.json
+```
+
+Scoop keeps the app under `scoop/apps/grammarfixer/current` and validates the
+`hash` field against the downloaded `GrammarFixer.exe` before installing. An
+install that fails the hash check means the download was corrupted or replaced —
+delete it and download again from the release page.
+
+A manifest installed from a URL is not a bucket entry, so `scoop update` will not
+pick up a new version: check the [releases
+page](https://github.com/mr-yeswise/grammar-fixer/releases) and reinstall with
+the same command. A dedicated bucket repository (`<bucket>/<app>.json`) would
+make `checkver`/`autoupdate` work automatically; this repo has none yet.
+
+## Maintaining the manifest
+
+`hash` must be the SHA256 of the exact release asset, in lowercase hex:
+
+```powershell
 scoop hash https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe
-# or:
+# or, after downloading:
 Get-FileHash .\GrammarFixer.exe -Algorithm SHA256
 ```
 
-Replace the `TODO:` string in `hash` with the value. Do not ship a manifest with the placeholder: Scoop validates the hash on install and rejects it.
-
-Recompute the hash for **every new release** and bump `version` (the asset name does not change between versions, only the tag in the URL).
-
-## Hosting options
-
-**Option A — own bucket repo (recommended for v1).**
-Create a public GitHub repo (e.g. `mr-yeswise/grammar-fixer-scoop`) with this JSON at the bucket root (Scoop expects `<bucket>/<app>.json`):
-
-```
-grammarfixer-scoop/
-└── grammarfixer.json
-```
-
-Users then:
-
-```
-scoop bucket add mr-yeswise https://github.com/mr-yeswise/grammar-fixer-scoop
-scoop install grammarfixer
-```
-
-`checkver` + `autoupdate` work once the repo is public: Scoop watchers pick up new GitHub tags and open PRs against your bucket automatically. This is the standard route for a repo that is private today — the bucket repo can be public immediately and just 404s on the asset URL until the release is cut.
-
-**Option B — direct URL install (no bucket needed).**
-Power users can install from a raw URL without any bucket:
-
-```
-scoop install https://raw.githubusercontent.com/mr-yeswise/grammar-fixer-scoop/main/grammarfixer.json
-```
-
-This only works once the file is public; it cannot be auto-updated by name. Use it as a stopgap for early adopters, not as the primary channel.
+Recompute the hash and bump `version` for **every release** — the asset name does
+not change between versions, only the tag in the URL, so `autoupdate` rewrites
+the tag on its own. Never commit a placeholder hash: Scoop validates it on
+install and rejects the manifest.
 
 ## Why a tray app has an empty `shortcuts`
 
@@ -51,7 +42,6 @@ GrammarFixer has no Start-menu entry to launch — it lives in the system tray a
 
 ## Pre-release checklist
 
-1. Repo `mr-yeswise/grammar-fixer` is public.
-2. Release tag `v1.3.0` (or later) exists with `GrammarFixer.exe` attached.
-3. `hash` is the real SHA256 of that asset.
-4. `winget validate`-style sanity: `scoop add` the bucket locally and `scoop install grammarfixer` in a clean user profile.
+1. Release tag `v1.3.0` (or later) exists with `GrammarFixer.exe` attached.
+2. `hash` is the real SHA256 of that asset and `version` matches the tag.
+3. `scoop install <raw manifest URL>` succeeds in a clean user profile, and `grammarfixer` starts from the tray.

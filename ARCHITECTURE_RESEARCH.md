@@ -1,5 +1,7 @@
 # Architecture Research: LanguageTool + WPF Desktop Grammar Correction
 
+> **Historical.** These notes shaped the 1.0 hybrid design. Since 1.3.0 the app is AI-only: the LanguageTool tier, its JRE and its jars are gone, so nothing here describes shipped behaviour. Current docs: [`README.md`](README.md), [`linux/README.md`](linux/README.md), [`src/GrammarFixer/codebase.md`](src/GrammarFixer/codebase.md).
+>
 > Based on known patterns from 2022-2024 open-source projects (LanguageTool, LanguageTool-Desktop, LanguageTool.NET, Grammarly-clones, WPF text correction tools)
 
 ---

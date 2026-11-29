@@ -4,13 +4,13 @@ GrammarFixer reads whatever text you select and sends it to the AI endpoint you 
 
 ## Reporting a vulnerability
 
-Please don't open a public issue. Use GitHub's private reporting instead: **Security → Report a vulnerability** on this repository. Include the platform (Windows or Linux), the version (`grammarfix --version` on Linux) and the steps to reproduce.
+Please don't open a public issue. Use GitHub's private reporting instead: **Security → Report a vulnerability** on this repository. Include the platform (Windows or Linux), the version (`grammarfix --version` on Linux; the release tag you downloaded for the exe) and the steps to reproduce.
 
 You should get a reply within a week. Fixes ship as a new release, with credit in the changelog unless you'd rather stay anonymous.
 
 ## Supported versions
 
-Only the latest release of each platform gets fixes.
+Only the latest release gets fixes. Windows and Linux share one version since 1.3.0.
 
 ## What the app is designed to protect
 
@@ -18,6 +18,7 @@ Only the latest release of each platform gets fixes.
 - **Your clipboard.** On Linux an empty selection never falls back to the clipboard, copies are marked sensitive for clipboard managers, and the previous clipboard is restored after an automatic paste.
 - **Prompt injection.** Selected text is sent as delimited data. On Linux a fix that no longer resembles the input is held back instead of copied.
 - **Transport.** HTTPS is required except for localhost endpoints.
+- **Nothing else leaves the machine.** Every network call both builds make goes to the endpoint you configured — the chat-completions request, plus the model list behind `grammarfix models`. No telemetry, no analytics, no update check.
 
 The Linux security model is described in detail in [`linux/README.md`](linux/README.md#security).
 

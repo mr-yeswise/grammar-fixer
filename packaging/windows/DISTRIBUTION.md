@@ -1,60 +1,48 @@
 # Windows distribution note — unsigned GrammarFixer.exe
 
-Research + recommendation for distributing `GrammarFixer.exe` (self-contained single-file, unsigned) through **Scoop** and **winget**. Written for v1.0.0.
+Where the Windows artifacts stand, why SmartScreen reacts to them, and what is still open on the winget side. Current for the 1.3.0 release.
 
 ## 1. What the asset is
 
-- `GrammarFixer.exe`, published to GitHub Releases of `mr-yeswise/grammar-fixer` on release events (`.github/workflows/build.yml`).
-- **Self-contained single-file** (`--self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -r win-x64` in `build.yml`; csproj matches). Users need no .NET runtime. The local LanguageTool Java tier is **not** bundled — it is a documented user-side requirement (Java 11+).
-- The exe is **unsigned** (no signing step in the workflow; the MSIX signing block is commented out).
+- `GrammarFixer.exe`, published to GitHub Releases by `.github/workflows/build.yml` on release events. The same job uploads it as a CI artifact on every push to `main`.
+- **Self-contained single-file**: `--self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -r win-x64` (the csproj sets the same properties). No .NET runtime on the user's machine.
+- **Unsigned**: no signing step in the workflow; the MSIX signing block is commented out. Every new version starts with zero SmartScreen reputation.
+- **No bundled engine.** Since 1.3.0 the app is AI-only: the user configures an OpenAI-compatible endpoint and a model. There is no local LanguageTool tier, no Java requirement and no jars.
 
-## 2. Does winget-pkgs accept unsigned portable exes?
+## 2. Channels
 
-**Yes — with caveats.** Sources (retrieved 2026-11-28):
+| Channel | State | Notes |
+|---|---|---|
+| GitHub Releases | primary | `GrammarFixer.exe`, the Fedora RPM and the AppImage on the same tag |
+| Scoop | usable | [`scoop/grammarfixer.json`](scoop/grammarfixer.json) is installable straight from this repo's `main`; the hash is pinned, see [`scoop/README.md`](scoop/README.md) |
+| winget | staged, not submitted | manifests in [`winget/mr-yeswise.GrammarFixer/1.3.0/`](winget/mr-yeswise.GrammarFixer/1.3.0/); `winget install` will not resolve until they are merged into `microsoft/winget-pkgs` |
 
-- winget-pkgs maintainer (denelon) in [microsoft/winget-pkgs#2701](https://github.com/microsoft/winget-pkgs/issues/2701): *"Some formats do require a signature, but we don't require a signature in the repository here. If you have an unsigned EXE installer, that's OK. It may just take some extra time for our static analysis to complete, and for the installer to gain sufficient reputation to be approved."* — unsigned is explicitly allowed; slow path, not a no.
-- `portable` is an accepted `InstallerType` in the community repo: the [package-request template](https://deepwiki.com/microsoft/winget-pkgs/3.2.2-requesting-new-packages) lists "A portable .EXE application" as an accepted installer type, and [Validation.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md) says an installer that is a portable executable "should use `InstallerType: portable` instead of `exe`". Portable submissions were once paused (2022 PSA [microsoft/winget-pkgs#67263](https://github.com/microsoft/winget-pkgs/issues/67263)) until the winget 1.3 client rolled out; that client is now the baseline (schemas 1.6+ target it), so the pause is historical. **[unverified]** I have not read a 2026-dated statement confirming portable submissions are actively merged again — expect normal moderation.
-- Every submission runs a 10-step [validation pipeline](https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md): schema check, domain checks, **multi-engine static AV scan (ESRP) of the installer**, clean-environment install test, and a Defender scan of installed files. From [ValidationFailureGuide.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md): *"ESRP scan blocking detections result in the `Binary-Validation-Error` label. This label cannot be waived by a moderator or administrator."*
-- [Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md): strict PUA policy — *"If a package is flagged by any of the security scans in the validation pipeline, it cannot be accepted into the repository, regardless of the application's legitimacy or intent."*
+A dedicated Scoop bucket repo would make `checkver`/`autoupdate` work automatically, but none exists (a `grammar-fixer-scoop` repository returns 404), so the URL install does not self-update.
 
-**The real risk for this specific exe:** GrammarFixer installs a global low-level keyboard hook (`WH_KEYBOARD_LL`), reads/rewrites text in arbitrary apps via UI Automation, and can synthesize input. Heuristic AV engines commonly associate that behavior profile with keyloggers/PUAs. Whether the winget-pkgs ESRP scan or a user's Defender flags it is **unverified** — no public data for this binary. If it is flagged, `Binary-Validation-Error` is not waivable. Mitigations if it happens: sign the exe (see §4), build a reputation with downloads first, or ask Microsoft Defender to review as a false positive.
+## 3. What winget acceptance depends on
 
-## 3. Why SmartScreen / Defender flag it, and how users get past it safely
+- Unsigned portable exes are accepted, just slower: a winget-pkgs maintainer states that a signature is not required, and that static analysis and reputation building take extra time ([microsoft/winget-pkgs#2701](https://github.com/microsoft/winget-pkgs/issues/2701)).
+- `portable` is the right `InstallerType` for a portable exe, per [Validation.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md). Portable submissions were paused in 2022 ([#67263](https://github.com/microsoft/winget-pkgs/issues/67263)) until the winget 1.3 client shipped; whether that is fully historical in 2026 is unverified.
+- Every submission passes a validation pipeline that includes a multi-engine static AV scan. A blocking detection yields `Binary-Validation-Error`, which no moderator can waive ([ValidationFailureGuide.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md), [Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md)).
+- The risk for this binary is its behaviour profile: a global low-level keyboard hook (`WH_KEYBOARD_LL`), text read and rewritten through UI Automation, and synthesized input. Heuristic engines associate that combination with keyloggers. No public data exists on how a scanner treats this exact file; only a submission would show it. If it is flagged, signing the exe (an OV certificate, or Azure Artifact Signing) is the documented way out, and it also fixes the per-version SmartScreen reset.
 
-**Why the warning shows.** Microsoft SmartScreen gates downloads on two signals: publisher reputation (is the file signed by a known, trusted certificate?) and file-hash reputation (has this exact file been downloaded by many users without incident?). For an **unsigned** file both are zero: Microsoft's [SmartScreen reputation documentation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) states unsigned files show the hard *"Windows protected your PC"* block requiring *More info → Run anyway*, and — importantly for v1 — **reputation must be rebuilt from zero for every new version**, because unsigned releases can't inherit publisher identity between builds. Two compounding factors:
+## 4. SmartScreen and how users get past it safely
 
-- On Windows 11 with **Smart App Control** enabled, unsigned files can be blocked outright unless they have positive reputation (same Microsoft doc).
-- Low-reputation unsigned exes are also the profile heuristic Defender/AV engines watch; a first-download detection is possible and independent of SmartScreen.
+Microsoft SmartScreen gates files on publisher reputation (a trusted signature) and hash reputation (many clean downloads of that exact file). An unsigned first release has neither, so Windows shows the hard "Windows protected your PC" block; reputation does not carry over between versions without a signature. On Windows 11 with Smart App Control enforced, an unsigned file can be blocked outright.
 
-**How users get past it safely (this paragraph is the one to paste into README.md or the release notes):**
+The text intended for the README and the release notes:
 
-> **First run shows a SmartScreen warning — that's expected.** GrammarFixer.exe is a portable, unsigned build: Windows has no signing certificate or download history for it yet, so SmartScreen shows "Windows protected your PC" (or a similar warning) the first time you run it. This is not a malware detection and does not go away by "fixing" your PC. To proceed safely: (1) download the exe only from the official [Releases page](https://github.com/mr-yeswise/grammar-fixer/releases); (2) on that page, verify the published SHA256 matches your download (Windows: `Get-FileHash GrammarFixer.exe` in PowerShell; macOS/Linux: `shasum -a 256 GrammarFixer.exe`) — if it differs, delete the file and re-download; (3) with a verified file, click **More info → Run anyway**. The app lives in the tray and requests no administrator rights. If your organization enforces SmartScreen or Smart App Control policy, an IT administrator must allow the file.
+> **The first Windows run shows a SmartScreen warning — that is expected.** The exe is unsigned and has no download history yet, so Windows shows "Windows protected your PC". It is not a malware detection. Download it only from the release page, check the SHA256 (the value is pinned in `packaging/windows/scoop/grammarfixer.json`), then click **More info → Run anyway**. The app requests no administrator rights. Where SmartScreen or Smart App Control is enforced by policy, an administrator has to allow the file.
 
-The SHA256 must be published in the GitHub release body at release time (the manifests carry the same hash, so there is a single source of truth to publish once).
-
-## 4. Go/no-go: winget at v1
-
-**GO — conditional.** Ship the winget manifest set (in `winget/`), unsigned, for v1.0.0, subject to all of:
-
-1. Repo is public and the release with the real asset exists before the PR (manifest URLs must resolve; the repo is private today).
-2. `InstallerSha256` in `mr-yeswise.GrammarFixer.installer.yaml` is replaced with the real hash and the same hash is posted in the release body.
-3. You are prepared for the validation pipeline to spend days on the static-analysis/reputation path (explicit maintainer statement, #2701) and for the **non-waivable PUA/AV risk** from the keyboard-hook behavior (§2). If the PR gets `Binary-Validation-Error`, the fallback is to sign (Artifact Signing ~$9.99/mo per [Microsoft code-signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), or an OV cert ~$150–300/yr) and resubmit — note signing also fixes the per-version SmartScreen reset for regular users.
-4. `InstallationNotes` in the locale manifest already tells winget users about the unsigned exe, so the SmartScreen prompt is not a surprise at install time.
-
-**What is NOT go:** treating winget as the primary channel at v1. Scoop (own bucket, `scoop/`) plus the direct GitHub Release download are the primary channels; winget is the discovery channel for later. If the v1 PR is rejected or stuck in validation, nothing in the plan breaks — the Scoop bucket and the release page stand alone.
-
-**Unverified claims in this note (flagged inline):** current acceptance status of `portable`-type PRs in 2026 (last hard evidence is the template + 2022 PSA); any ESRP/Defender verdict on this specific exe (no public data exists yet — it will only be knowable by submitting).
+Open item: the hash is currently published only in the Scoop manifest. Posting the SHA256 of each asset in the release body would give one place to check all three files.
 
 ## 5. Sources
 
 - https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md — installer types, PUA policy
 - https://github.com/microsoft/winget-pkgs/issues/2701 — unsigned installers explicitly OK (maintainer)
-- https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md — 10-step pipeline, portable type, silent-install test
-- https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md — non-waivable `Binary-Validation-Error`, ESRP
-- https://github.com/microsoft/winget-pkgs/issues/67263 — 2022 portable-submission PSA (historical)
-- https://deepwiki.com/microsoft/winget-pkgs/3.2.2-requesting-new-packages — accepted installer types incl. portable .EXE
-- https://github.com/microsoft/winget-pkgs/blob/master/doc/manifest/schema/1.6.0/installer.md — schema 1.6.0 installer fields
-- https://github.com/microsoft/winget-pkgs/blob/master/doc/manifest/schema/1.6.0/defaultLocale.md — schema 1.6.0 locale fields
-- https://learn.microsoft.com/en-us/windows/package-manager/package/repository — submission/validation process
+- https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md — validation pipeline, portable type
+- https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md — non-waivable `Binary-Validation-Error`
+- https://github.com/microsoft/winget-pkgs/issues/67263 — 2022 portable-submission pause
+- https://learn.microsoft.com/en-us/windows/package-manager/package/repository — submission and validation process
 - https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation — SmartScreen signals, unsigned behavior, per-version reset, Smart App Control
-- https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options — signing options and cost
+- https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options — signing options
