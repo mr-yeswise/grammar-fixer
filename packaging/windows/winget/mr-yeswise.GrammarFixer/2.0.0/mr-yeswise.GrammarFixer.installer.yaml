@@ -1,0 +1,14 @@
+PackageIdentifier: mr-yeswise.GrammarFixer
+PackageVersion: 2.0.0
+InstallerLocale: en-US
+Platform: windows
+MinimumOSVersion: 10.0.0.0.0
+Installers:
+  - Architecture: x64
+    InstallerType: portable
+    InstallerUrl: https://github.com/mr-yeswise/grammar-fixer/releases/download/v2.0.0/GrammarFixer.exe
+    InstallerSha256: 8A9A3FF85C02E01810FF03F773D16B5372669356D6080F49E9F046B3A1D979CE
+    Scope: user
+    ReleaseDate: 2026-12-26
+ManifestType: installer
+ManifestVersion: 1.6.0

@@ -1,6 +1,6 @@
 # Windows distribution note — unsigned GrammarFixer.exe
 
-Where the Windows artifacts stand, why SmartScreen reacts to them, and what is still open on the winget side. Current for the 1.3.0 release.
+Where the Windows artifacts stand, why SmartScreen reacts to them, and what is still open on the winget side. Current for the 2.0.0 release.
 
 ## 1. What the asset is
 
@@ -15,7 +15,7 @@ Where the Windows artifacts stand, why SmartScreen reacts to them, and what is s
 |---|---|---|
 | GitHub Releases | primary | `GrammarFixer.exe`, the Fedora RPM and the AppImage on the same tag |
 | Scoop | usable | [`scoop/grammarfixer.json`](scoop/grammarfixer.json) is installable straight from this repo's `main`; the hash is pinned, see [`scoop/README.md`](scoop/README.md) |
-| winget | staged, not submitted | manifests in [`winget/mr-yeswise.GrammarFixer/1.3.0/`](winget/mr-yeswise.GrammarFixer/1.3.0/); `winget install` will not resolve until they are merged into `microsoft/winget-pkgs` |
+| winget | staged, not submitted | manifests in [`winget/mr-yeswise.GrammarFixer/2.0.0/`](winget/mr-yeswise.GrammarFixer/2.0.0/); `winget install` will not resolve until they are merged into `microsoft/winget-pkgs` |
 
 A dedicated Scoop bucket repo would make `checkver`/`autoupdate` work automatically, but none exists (a `grammar-fixer-scoop` repository returns 404), so the URL install does not self-update.
 
@@ -34,7 +34,7 @@ The text intended for the README and the release notes:
 
 > **The first Windows run shows a SmartScreen warning — that is expected.** The exe is unsigned and has no download history yet, so Windows shows "Windows protected your PC". It is not a malware detection. Download it only from the release page, check the SHA256 (the value is pinned in `packaging/windows/scoop/grammarfixer.json`), then click **More info → Run anyway**. The app requests no administrator rights. Where SmartScreen or Smart App Control is enforced by policy, an administrator has to allow the file.
 
-Open item: the hash is currently published only in the Scoop manifest. Posting the SHA256 of each asset in the release body would give one place to check all three files.
+The release notes list the SHA256 of all three files. The [installation guide](../../docs/install.md) shows how to check it.
 
 ## 5. Sources
 

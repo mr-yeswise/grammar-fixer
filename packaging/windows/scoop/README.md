@@ -1,6 +1,6 @@
 # GrammarFixer — Scoop manifest
 
-Manifest: `grammarfixer.json` (app name `grammarfixer`), pinned to version 1.3.0.
+Manifest: `grammarfixer.json` (app name `grammarfixer`), pinned to version 2.0.0.
 
 ## Install
 
@@ -26,7 +26,7 @@ make `checkver`/`autoupdate` work automatically; this repo has none yet.
 `hash` must be the SHA256 of the exact release asset, in lowercase hex:
 
 ```powershell
-scoop hash https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe
+scoop hash https://github.com/mr-yeswise/grammar-fixer/releases/download/v2.0.0/GrammarFixer.exe
 # or, after downloading:
 Get-FileHash .\GrammarFixer.exe -Algorithm SHA256
 ```
@@ -42,6 +42,6 @@ GrammarFixer has no Start-menu entry to launch — it lives in the system tray a
 
 ## Pre-release checklist
 
-1. Release tag `v1.3.0` (or later) exists with `GrammarFixer.exe` attached.
+1. Release tag `v2.0.0` (or later) exists with `GrammarFixer.exe` attached.
 2. `hash` is the real SHA256 of that asset and `version` matches the tag.
 3. `scoop install <raw manifest URL>` succeeds in a clean user profile, and `grammarfixer` starts from the tray.

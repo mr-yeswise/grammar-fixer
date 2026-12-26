@@ -1,10 +1,10 @@
 {
-    "version": "1.3.0",
+    "version": "2.0.0",
     "description": "System-wide AI grammar correction for Windows: any OpenAI-compatible endpoint, no vendor default",
     "homepage": "https://github.com/mr-yeswise/grammar-fixer",
     "license": "MIT",
-    "url": "https://github.com/mr-yeswise/grammar-fixer/releases/download/v1.3.0/GrammarFixer.exe",
-    "hash": "387ba8900b7ba9063c90c43efbd70313b0fa61b7fd2288262a58399dc556fced",
+    "url": "https://github.com/mr-yeswise/grammar-fixer/releases/download/v2.0.0/GrammarFixer.exe",
+    "hash": "8a9a3ff85c02e01810ff03f773d16b5372669356d6080f49e9f046b3a1d979ce",
     "bin": [
         "GrammarFixer.exe"
     ],
