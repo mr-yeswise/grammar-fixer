@@ -1,9 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
-using DiffPlex;
-using DiffPlex.DiffBuilder;
-using DiffPlex.DiffBuilder.Model;
+using System.Windows.Media;
+using System.Windows.Threading;
 using GrammarFixer.Core;
 using GrammarFixer.Models;
 using GrammarFixer.Services;
@@ -11,166 +11,202 @@ using GrammarFixer.Services;
 namespace GrammarFixer.UI;
 
 /// <summary>
-/// Floating correction window — paste text, auto-corrects via the AI tier,
-/// shows inline diff, one-click copy/apply.
+/// Correction window: type or paste text, see the AI correction with every changed word marked, or an
+/// enhanced version of it as plain text. Then copy it or paste it over the selection in the app it was opened from.
 /// </summary>
 public partial class CorrectionWindow : Window
 {
-    private readonly AppController       _controller;
-    private readonly System.Timers.Timer _debounce;
+    private readonly AppController   _controller;
+    private readonly DispatcherTimer _typingPause;
     private CorrectionResult? _lastResult;
-    private string _lastInput   = string.Empty;
-    private bool   _isCorrecting;
+    private int _request; // only the newest request may update the window
 
     public CorrectionWindow(AppController controller)
     {
         InitializeComponent();
-        _controller = controller;
-        _debounce   = new System.Timers.Timer(400) { AutoReset = false };
-        _debounce.Elapsed += async (_, _) => await OnTextChangedDebounced();
+        _controller  = controller;
+        _typingPause = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(Math.Clamp(controller.Settings.DebounceMs, 150, 5_000))
+        };
+        _typingPause.Tick += async (_, _) => { _typingPause.Stop(); await CorrectAsync(); };
+        ShowEndpoints();
+        RestorePosition();
     }
 
-    // ── XAML-wired event handlers (declared in CorrectionWindow.xaml) ────────
-
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    protected override void OnSourceInitialized(EventArgs e)
     {
-        InputBox?.Focus();
+        base.OnSourceInitialized(e);
+        WindowActivation.UseDarkTitleBar(this);
     }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e) => InputBox.Focus();
 
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
+        _typingPause.Stop();
+        _request++;
         SavePosition();
     }
 
-    // ── Keyboard ─────────────────────────────────────────────────────────────
+    private async void Window_PreviewKeyDown(object sender, WpfKeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            await SendToFieldAsync();
+        }
+    }
+
+    // ── Correction ───────────────────────────────────────────────────────────
 
     private void InputBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        _debounce.Stop();
-        _debounce.Start();
+        var length = InputBox.Text.Length;
+        InputHint.Visibility = length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        InputCharCount.Text  = length == 0 ? "" : $"{length} characters";
+
+        _request++; // whatever is on its way belongs to older text
+        SetResult(null);
+        _typingPause.Stop();
+        if (string.IsNullOrWhiteSpace(InputBox.Text)) StatusText.Text = "";
+        else _typingPause.Start();
     }
 
-    private async void InputBox_KeyDown(object sender, WpfKeyEventArgs e)
+    /// <summary>Fix grammar / Enhance: runs the text again in the other mode.</summary>
+    private async void Mode_Changed(object sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.Escape) { Close(); return; }
-        if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            await SendToFieldAsync();
-            e.Handled = true;
-        }
+        if (!IsInitialized) return; // the first Checked comes while the window is being built
+        var enhance = EnhanceMode.IsChecked == true;
+        OutputTitle.Text = enhance ? "ENHANCED" : "CORRECTED";
+        OutputHint.Text  = enhance ? "A clearer version of your prompt appears here"
+                                   : "The correction appears here, with every change marked";
+        _request++;
+        _typingPause.Stop();
+        SetResult(null);
+        await CorrectAsync();
     }
 
-    // ── Correction logic ─────────────────────────────────────────────────────
+    private void Window_Activated(object? sender, EventArgs e) => ShowEndpoints(); // Settings may have changed them
 
-    private async Task OnTextChangedDebounced()
+    private void ShowEndpoints()
     {
-        var text = await Dispatcher.InvokeAsync(() => InputBox?.Text ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(text) || text == _lastInput || _isCorrecting) return;
+        var s = _controller.Settings;
+        EndpointBox.ItemsSource  = s.Endpoints.ToList();
+        EndpointBox.SelectedItem = s.ActiveEndpoint;
+        EndpointBox.Visibility   = s.Endpoints.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
-        _isCorrecting = true;
-        await Dispatcher.InvokeAsync(() =>
-        {
-            if (ProcessingPanel != null) ProcessingPanel.Visibility = Visibility.Visible;
-        });
+    /// <summary>Another endpoint: use it from now on, and run the text again with it.</summary>
+    private async void Endpoint_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (EndpointBox.SelectedItem is not AiEndpoint next || next == _controller.Settings.ActiveEndpoint) return;
+        _controller.UseEndpoint(next.Id);
+        _request++;
+        _typingPause.Stop();
+        SetResult(null);
+        await CorrectAsync();
+    }
 
-        try
-        {
-            var result = await _controller.CorrectTextAsync(text);
-            if (result != null)
-            {
-                _lastInput = result.Corrected;
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    UpdateDiffView(result);
-                    UpdateCounts(result);
-                });
-            }
-        }
+    private async Task CorrectAsync()
+    {
+        var text = InputBox.Text;
+        if (string.IsNullOrWhiteSpace(text)) return;
+
+        var request = ++_request;
+        var enhance = EnhanceMode.IsChecked == true;
+        StatusText.Text = enhance ? "Enhancing…" : "Checking…";
+        CorrectionResult? result = null;
+        var problem = "Something went wrong. The log has the details (tray icon, View Logs).";
+        try { result = await (enhance ? _controller.EnhanceTextAsync(text) : _controller.CorrectTextAsync(text)); }
+        catch (AiException ex) { problem = ex.Message; }
         catch (Exception ex) { DiagnosticLogger.Log(DiagnosticLogLevel.Error, $"CorrectionWindow: {ex.Message}"); }
-        finally
+
+        if (request != _request) return;
+        if (result == null)
         {
-            _isCorrecting = false;
-            await Dispatcher.InvokeAsync(() =>
-            {
-                if (ProcessingPanel != null) ProcessingPanel.Visibility = Visibility.Collapsed;
-            });
+            StatusText.Text = problem;
+            OutputFrame.BorderBrush = Brush("ErrorBrush");
+            return;
         }
+        SetResult(result);
+        StatusText.Text = result.Corrected == result.Original ? enhance ? "Nothing to improve" : "Nothing to fix" : "";
     }
 
-    private void UpdateDiffView(CorrectionResult result)
+    private void SetResult(CorrectionResult? result)
     {
         _lastResult = result;
-        var diff  = new InlineDiffBuilder(new Differ()).BuildDiffModel(result.Original, result.Corrected);
-        var lines = new List<DiffLineViewModel>();
-        foreach (var piece in diff.Lines)
+        CopyBtn.IsEnabled = ReplaceBtn.IsEnabled = result != null;
+
+        OutputFrame.BorderBrush = Brush(result == null ? "LineBrush" : "AccentBrush");
+        DiffText.Inlines.Clear();
+        EditsCount.Text = "";
+        OutputHint.Visibility = InputBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (result == null) return;
+
+        if (EnhanceMode.IsChecked == true) // a rewrite changes nearly every word, so marking them only hides the text
         {
-            lines.Add(new DiffLineViewModel
-            {
-                Text = piece.Text,
-                Type = piece.Type switch
-                {
-                    ChangeType.Inserted => DiffType.Insert,
-                    ChangeType.Deleted  => DiffType.Delete,
-                    ChangeType.Modified => DiffType.Modify,
-                    _                   => DiffType.None
-                }
-            });
+            DiffText.Inlines.Add(new Run(result.Corrected));
+            return;
         }
-        if (DiffItems != null) DiffItems.ItemsSource = lines;
+
+        var edits = ChangeMarks.Show(DiffText, result.Original, result.Corrected);
+        EditsCount.Text = edits == 1 ? "1 change" : $"{edits} changes";
     }
 
-    private void UpdateCounts(CorrectionResult result)
-    {
-        if (InputCharCount  != null) InputCharCount.Text  = $"{result.Original.Length} chars";
-        if (OutputCharCount != null) OutputCharCount.Text = $"{result.Corrected.Length} chars";
-        if (EditsCount      != null) EditsCount.Text      = $"{result.Edits.Count} edit{(result.Edits.Count == 1 ? "" : "s")}";
-    }
+    private System.Windows.Media.Brush Brush(string key) => (System.Windows.Media.Brush)FindResource(key);
 
-    // ── Button handlers ───────────────────────────────────────────────────────
+    // ── Actions ──────────────────────────────────────────────────────────────
 
     private void CopyCorrected_Click(object sender, RoutedEventArgs e)
     {
-        var text = GetCorrectedText();
-        if (!string.IsNullOrEmpty(text)) WpfClipboard.SetText(text);
-    }
-
-    private void ApplyClipboard_Click(object sender, RoutedEventArgs e)
-    {
-        var text = GetCorrectedText();
-        if (!string.IsNullOrEmpty(text)) WpfClipboard.SetText(text);
+        if (_lastResult == null) return;
+        try
+        {
+            WpfClipboard.SetText(_lastResult.Corrected);
+            StatusText.Text = "Copied";
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            StatusText.Text = "Another app is using the clipboard. Try again.";
+        }
     }
 
     private async void SendToField_Click(object sender, RoutedEventArgs e) => await SendToFieldAsync();
 
     private async Task SendToFieldAsync()
     {
-        var text = GetCorrectedText();
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            _controller.ApplyCorrectionFromWindow(text);
-            Close();
-        }
-        await Task.CompletedTask;
+        if (_lastResult == null) return;
+        if (await _controller.ApplyCorrectionFromWindowAsync(_lastResult.Corrected)) Close();
+        else StatusText.Text = "Could not reach the app you came from. Use Copy instead.";
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    // ── Position ─────────────────────────────────────────────────────────────
 
-    private void Window_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void RestorePosition()
     {
-        if (e.ChangedButton == MouseButton.Left) DragMove();
+        var s = _controller.Settings;
+        if (s.CorrectionWindowLeft < 0 || s.CorrectionWindowTop < 0)
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            return;
+        }
+        var right  = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth;
+        var bottom = SystemParameters.VirtualScreenTop  + SystemParameters.VirtualScreenHeight;
+        Left = Math.Max(0, Math.Min(s.CorrectionWindowLeft, right  - Width));
+        Top  = Math.Max(0, Math.Min(s.CorrectionWindowTop,  bottom - Height));
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private string GetCorrectedText() => _lastResult?.Corrected ?? string.Empty;
 
     private void SavePosition()
     {
-        if (Left >= 0 && Top >= 0)
-        {
-            _controller.Settings.CorrectionWindowLeft = Left;
-            _controller.Settings.CorrectionWindowTop  = Top;
-            SettingsService.Save(_controller.Settings);
-        }
+        if (WindowState != WindowState.Normal || Left < 0 || Top < 0) return;
+        _controller.Settings.CorrectionWindowLeft = Left;
+        _controller.Settings.CorrectionWindowTop  = Top;
+        SettingsService.Save(_controller.Settings);
     }
 }

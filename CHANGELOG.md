@@ -2,6 +2,39 @@
 
 Windows and Linux used to be versioned separately; the per-platform history is below. 1.3.0 is the first release where both ship the same version, so it is documented once, at the top. Linux entries are mirrored in `linux/packaging/grammarfix.spec`.
 
+## 2.0.0 (2026-12-26)
+
+### Both platforms
+
+- **Clearer prompts (prompt spec v1.1.0).** Fix changes only what is wrong, keeps the tone and returns correct text unchanged. Enhance is no longer limited to coding prompts, keeps every requirement, name, number and example instead of aiming for 1200 characters, and keeps a method you asked for. Both correct swapped y and z from switching between German and English keyboards.
+
+### Windows
+
+- **Settings opens in front.** Opening Settings or the correction window from the floating widget put the window behind the current app or left the keyboard there. Both now come to the front with focus, and Settings opens only once.
+- Settings scrolls and keeps Save in view. Before, everything below the app lists was cut off, including the endpoint, the key and the Save button.
+- **The floating toolbar is now a small button** that opens and closes with a click, next to the text field you are typing in. It hides when no text field is in use. Drag it to change its place at the field. Only an error opens it by itself.
+- **The app lists work.** The widget and the fix shortcut are off in denied apps and, if the allowed list is not empty, in every app that is not on it. Names must match the process name; `code` no longer also means `codex`.
+- **Review before replacing.** "Review suggestions" shows every result next to the text field with Replace and Dismiss. Turning off "Replace text without asking" does the same for the shortcut only. Both settings did nothing before.
+- **"Start with Windows" stays off** when you turn it off. Every start used to turn it back on.
+- **Faster and smoother.** Reading and pasting text no longer blocks the interface or the keyboard hook, fixed waits are replaced by waiting for the actual event, one keyboard hook replaces three, and the connection to the endpoint is opened ahead of time.
+- **Fixes no longer fail or stall in apps that need the clipboard.** GrammarFixer and the other app could wait on each other for the clipboard until the copy timed out, which ended in "Empty box".
+- New dark developer look for the widget, Settings and the correction window: green for the main action, blue for focus, thin borders. The correction window marks changed words; unchanged text used to be invisible. **Replace selection** always pastes over the selection and never replaces the whole field.
+- **Several AI endpoints.** Settings saves any number of endpoints, each with its own model and API key, and switches between them, there or in the correction window. The endpoint and key you already use are taken over.
+- **Pick the model from a list** loaded from the endpoint. Typing a name still works.
+- **Test button.** Settings tries the chosen endpoint, key and model before anything is saved. **Save key** stores a key on its own.
+- **Errors say what is wrong**, for example a refused key, an unknown model, no quota or no connection, instead of "API Error". The log has the error code, host and model, never the text or the key.
+- Replies from local routers that add stream lines to a normal answer are read instead of failing.
+- **Two seconds faster with an endpoint on this computer.** With `localhost` in the address, Windows first waited two seconds on IPv6 whenever a new connection was needed, which was nearly every fix. IPv4 and IPv6 are now tried together.
+- **Context for the AI.** Notes you write in Settings, such as technical terms, product names and tone, go along with every fix and enhance so the model understands the text better. They are kept in `context.md` next to the settings, and the model is told to keep them out of the result. Lines with an email address or a long number are not sent.
+- **Cut-off answers are not used.** If the model stops at its length limit, the widget says "Cut off" and your text stays as it was. Before, the end of a long text could be lost.
+- New app icon, sharp at every size. The tray icon is green when on, blue while working and grey when off.
+- **The correction window can also enhance.** Choose Fix grammar or Enhance at the top.
+- An API key is only used for the host it was entered for. Endpoints on this computer, such as Ollama, work without a key.
+- Results are no longer reused after switching to another endpoint or model.
+- If you switch windows while a fix is running, the result goes back to the window it came from, or to the clipboard if Windows refuses the switch.
+- The log no longer contains the name of the text field, which in some apps is the text itself.
+- Self-Test no longer freezes the app.
+
 ## 1.3.0 (2026-11-28)
 
 ### Windows

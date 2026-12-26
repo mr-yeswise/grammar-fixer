@@ -26,7 +26,7 @@ public partial class App : WpfApp
         _controller.AttachTrayIcon(_trayIcon);
         _controller.Start();
 
-        AutostartHelper.EnsureAutostart();
+        AutostartHelper.RefreshPath();
     }
 
     /// <summary>

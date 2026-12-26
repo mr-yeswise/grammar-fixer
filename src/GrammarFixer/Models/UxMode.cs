@@ -2,8 +2,8 @@ namespace GrammarFixer.Models;
 
 public enum UxMode
 {
-    /// <summary>One click on the pill applies all corrections instantly (Quillbot style).</summary>
+    /// <summary>Results are written at once.</summary>
     OneClickRewrite,
-    /// <summary>Show the overlay diff window for manual review before applying.</summary>
+    /// <summary>Every result is shown in the review window first.</summary>
     ReviewSuggestions
 }

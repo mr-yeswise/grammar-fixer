@@ -24,7 +24,7 @@ public sealed partial class TrayIconManager : IDisposable
         _trayIcon = new TaskbarIcon
         {
             IconSource  = LoadIcon("tray_enabled.ico"),
-            ToolTipText = "GrammarFixer ? AI Edition",
+            ToolTipText = "GrammarFixer",
             ContextMenu = BuildMenu()
         };
         RefreshIcon();
@@ -53,7 +53,7 @@ public sealed partial class TrayIconManager : IDisposable
         var cwItem = new MenuItem { Header = "Correction Window  (Ctrl+Alt+Shift+G)" };
         cwItem.Click += (_, _) => _controller.ToggleCorrectionWindow();
 
-        var logsItem = new MenuItem { Header = "📋 View Logs..." };
+        var logsItem = new MenuItem { Header = "View Logs..." };
         logsItem.Click += (_, _) =>
         {
             try { Directory.CreateDirectory(DiagnosticLogger.LogDirectoryPath);
@@ -61,7 +61,7 @@ public sealed partial class TrayIconManager : IDisposable
             catch { }
         };
 
-        var testItem = new MenuItem { Header = "🧪 Self-Test" };
+        var testItem = new MenuItem { Header = "Self-Test" };
         testItem.Click += (_, _) => _controller.RunSelfTest();
 
         var quitItem = new MenuItem { Header = "Exit" };

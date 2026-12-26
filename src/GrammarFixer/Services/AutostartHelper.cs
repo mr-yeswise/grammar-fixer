@@ -11,7 +11,15 @@ namespace GrammarFixer.Services;
 public static class AutostartHelper
 {
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppName = "GrammarFixer";
+    /// <summary>A test run (GRAMMARFIXER_DATA_DIR) has its own entry, so it cannot replace the real one.</summary>
+    private static readonly string AppName =
+        Environment.GetEnvironmentVariable("GRAMMARFIXER_DATA_DIR") is { Length: > 0 } ? "GrammarFixer_Test" : "GrammarFixer";
+
+    /// <summary>At startup: follows the exe if it was moved. Does nothing while "Start with Windows" is off.</summary>
+    public static void RefreshPath()
+    {
+        if (IsAutostartEnabled()) EnsureAutostart();
+    }
 
     public static void EnsureAutostart()
     {

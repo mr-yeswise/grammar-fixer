@@ -15,6 +15,7 @@ public static class DiagnosticLogger
 {
     private static readonly object Sync = new();
     public static readonly string LogDirectoryPath =
+        Environment.GetEnvironmentVariable("GRAMMARFIXER_DATA_DIR") is { Length: > 0 } dir ? Path.Combine(dir, "logs") :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GrammarFixer", "logs");
 
     static DiagnosticLogger()

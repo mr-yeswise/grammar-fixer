@@ -1,89 +1,64 @@
 using System.Windows;
 using System.Windows.Documents;
-using System.Windows.Media;
-using DiffPlex;
-using DiffPlex.DiffBuilder;
-using DiffPlex.DiffBuilder.Model;
-using GrammarFixer.Core;
 using GrammarFixer.Models;
 
 namespace GrammarFixer.UI;
 
 /// <summary>
-/// Always-on-top borderless WPF suggestion overlay with DiffPlex word diff.
+/// Shows a result next to the text field before it is written. Like the widget it never takes the keyboard, so
+/// the selection in the other app stays as it was.
 /// </summary>
 public partial class OverlayWindow : Window
 {
-    private readonly CorrectionResult _result;
-    private readonly AppController _controller;
+    private readonly System.Drawing.Rectangle? _field;
 
-    public OverlayWindow(CorrectionResult result, WpfPoint caretPos, AppController controller)
+    /// <summary>The user wants this result.</summary>
+    public event Action? Accepted;
+
+    /// <param name="field">The text field in screen pixels, or null when it is not known.</param>
+    public OverlayWindow(CorrectionResult result, bool enhanced, System.Drawing.Rectangle? field)
     {
         InitializeComponent();
-        _result     = result;
-        _controller = controller;
-
-        Left = caretPos.X;
-        Top  = caretPos.Y;
-
-        var wa = SystemParameters.WorkArea;
-        if (Left + 460 > wa.Right)  Left = wa.Right  - 464;
-        if (Left       < wa.Left)   Left = wa.Left   + 4;
-        if (Top  + 160 > wa.Bottom) Top  = caretPos.Y - 168;
-        if (Top        < wa.Top)    Top  = wa.Top    + 4;
-
-        RenderDiff(result.Original, result.Corrected);
-    }
-
-    private void RenderDiff(string original, string corrected)
-    {
-        var diff = new InlineDiffBuilder(new Differ())
-            .BuildDiffModel(original, corrected, ignoreWhitespace: false);
-
-        var doc  = new FlowDocument { FontSize = 13, PageWidth = 400 };
-        var para = new Paragraph   { LineHeight = 20 };
-
-        foreach (var line in diff.Lines)
+        _field = field;
+        if (enhanced) // a rewrite changes nearly every word, so marks would only hide the text
         {
-            switch (line.Type)
-            {
-                case ChangeType.Inserted:
-                    para.Inlines.Add(new Run(" " + line.Text + " ")
-                    {
-                        Background = new SolidColorBrush(WpfColor.FromRgb(198, 239, 206)),
-                        Foreground = new SolidColorBrush(WpfColor.FromRgb(0,    97,   0)),
-                        FontWeight = FontWeights.SemiBold
-                    });
-                    break;
-
-                case ChangeType.Deleted:
-                    para.Inlines.Add(new Run(" " + line.Text + " ")
-                    {
-                        Background      = new SolidColorBrush(WpfColor.FromRgb(255, 199, 206)),
-                        Foreground      = new SolidColorBrush(WpfColor.FromRgb(156,   0,   6)),
-                        TextDecorations = TextDecorations.Strikethrough
-                    });
-                    break;
-
-                default:
-                    para.Inlines.Add(new Run(line.Text));
-                    break;
-            }
+            Heading.Text = "ENHANCED";
+            ResultText.Inlines.Add(new Run(result.Corrected));
         }
-
-        doc.Blocks.Add(para);
-        DiffBox.Document = doc;
+        else
+        {
+            var changes = ChangeMarks.Show(ResultText, result.Original, result.Corrected);
+            Heading.Text = changes == 1 ? "1 CHANGE" : $"{changes} CHANGES";
+        }
+        Loaded += (_, _) => Place();
     }
 
-    private void AcceptAll_Click(object sender, RoutedEventArgs e)
+    protected override void OnSourceInitialized(EventArgs e)
     {
-        _controller.ApplyCorrection(_result);
-        Close();
+        base.OnSourceInitialized(e);
+        WindowActivation.KeepInactive(this);
     }
 
-    private void Dismiss_Click(object sender, RoutedEventArgs e)
+    /// <summary>Above the field if there is room, otherwise below it.</summary>
+    private void Place()
     {
-        _controller.DismissOverlay();
-        Close();
+        var area  = ScreenPlace.WorkAreaAt(_field);
+        var scale = ScreenPlace.ScaleAt(area);
+        var (w, h, gap) = ((int)(ActualWidth * scale), (int)(ActualHeight * scale), (int)(8 * scale));
+        var field = _field ?? new System.Drawing.Rectangle(area.Right - gap, area.Bottom - gap, 0, 0);
+
+        var x = field.Right - w;
+        var y = field.Top - h - gap;
+        if (y < area.Top) y = field.Bottom + gap;
+        ScreenPlace.Move(this, Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - w)),
+                               Math.Clamp(y, area.Top,  Math.Max(area.Top,  area.Bottom - h)));
     }
+
+    private void Accept_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        Accepted?.Invoke();
+    }
+
+    private void Dismiss_Click(object sender, RoutedEventArgs e) => Close();
 }

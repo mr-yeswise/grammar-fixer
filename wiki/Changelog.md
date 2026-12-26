@@ -9,6 +9,7 @@ two `1.0.0` rows below are those separate tracks.
 
 | Version | Date | Platform | What changed |
 |---|---|---|---|
+| `2.0.0` | 2026-12-26 | Windows + Linux | Windows: new widget and look, several endpoints, review before replacing, context notes, clear error messages. Both: shared prompt spec v1.1.0 |
 | `1.3.0` | 2026-11-28 | Windows + Linux | AI-only on both: the local LanguageTool/JRE tier is gone, no endpoint or model is bundled, shared prompt spec v1.0.0 |
 | `1.2.0` | 2026-11-21 | Linux | Copy by default, editable prompts, enhance corrects grammar first |
 | `1.1.0` | 2026-11-21 | Linux | Security hardening (host-bound keys, clipboard restore, sandboxed ydotool), new libadwaita UI |

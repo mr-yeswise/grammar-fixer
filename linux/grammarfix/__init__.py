@@ -10,6 +10,6 @@ Windows Credential Manager; none of those exist here, so this port uses:
   * libsecret (secret-tool) or a 0600 file instead of Credential Manager
 """
 
-__version__ = "1.3.0"
+__version__ = "2.0.0"
 APP_ID = "io.github.mr_yeswise.GrammarFixer"
 APP_NAME = "GrammarFixer"

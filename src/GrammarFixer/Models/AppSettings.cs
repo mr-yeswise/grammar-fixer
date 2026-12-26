@@ -27,10 +27,11 @@ public class AppSettings
     /// <summary>Last selected target window title (for display/resume).</summary>
     public string? TargetTitle       { get; set; }
 
-    // ── Floating toolbar geometry ───────────────────────────────────────────────
+    // ── Widget ──────────────────────────────────────────────────────────────────
 
-    public double ToolbarLeft     { get; set; } = -1;
-    public double ToolbarTop      { get; set; } = -1;
+    /// <summary>How far the user dragged the widget from its usual place at the text field.</summary>
+    public double ToolbarOffsetX   { get; set; }
+    public double ToolbarOffsetY   { get; set; }
     public bool   ToolbarCollapsed { get; set; } = false;
 
     // ── Quick-fix pill ──────────────────────────────────────────────────────────
@@ -40,19 +41,29 @@ public class AppSettings
 
     // ── AI tier (the only correction engine in v1.3) ────────────────────────────
 
-    /// <summary>OpenAI-compatible base URL. Empty = not configured; the user supplies their own endpoint.</summary>
-    public string AiBaseUrl { get; set; } = "";
+    /// <summary>Saved OpenAI-compatible endpoints. Empty = not configured; the user supplies their own.</summary>
+    public List<AiEndpoint> Endpoints { get; set; } = [];
 
-    /// <summary>Model id. Empty = not configured; the user supplies their own model id.</summary>
-    public string AiModel { get; set; } = "";
+    /// <summary>Id of the endpoint in use.</summary>
+    public string ActiveEndpointId { get; set; } = "";
+
+    [JsonIgnore]
+    public AiEndpoint? ActiveEndpoint => Endpoints.Find(e => e.Id == ActiveEndpointId) ?? Endpoints.FirstOrDefault();
+
+    /// <summary>
+    /// Base URL and model from before several endpoints could be saved. Only read to take them over, and
+    /// kept equal to the default endpoint so an older version still finds the address its key belongs to.
+    /// </summary>
+    public string AiBaseUrl { get; set; } = "";
+    public string AiModel   { get; set; } = "";
 
     /// <summary>AI request timeout in milliseconds.</summary>
     public int AiTimeoutMs { get; set; } = 12_000;
 
-    /// <summary>Apply hotkey corrections automatically without any confirmation UI.</summary>
+    /// <summary>Off: a fix started with the hotkey is shown for review before it is written.</summary>
     public bool AutoReplaceOnHotkey { get; set; } = true;
 
-    /// <summary>Apps that are never corrected.</summary>
+    /// <summary>Process names of apps where the widget and the fix hotkey are off.</summary>
     public List<string> DeniedApps  { get; set; } = ["GrammarFixer", "devenv", "rider", "code"];
     /// <summary>If empty, all apps are allowed except DeniedApps.</summary>
     public List<string> AllowedApps { get; set; } = [];

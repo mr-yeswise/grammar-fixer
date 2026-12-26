@@ -14,22 +14,20 @@ Get-Content "$env:LOCALAPPDATA\GrammarFixer\logs\grammerfixer_*.log" | Select-Ob
 
 ### `WARN [CorrectAsync] AI: HTTP 401`
 
-- **Cause:** the stored key does not belong to `AiBaseUrl` in `%APPDATA%\GrammarFixer\settings.json`. A key saved for one provider stays in Credential Manager when the endpoint changes.
-- **Example (2026-11-16):** `settings.json` pointed at `https://api.cerebras.ai/v1` while Credential Manager held a Groq key — `401` on every request, and every correction silently returned nothing.
+- **Cause:** the endpoint in use does not accept its stored key: it is wrong, expired or belongs to another provider.
+- **Example from a version with a single endpoint (2026-11-16):** `settings.json` pointed at `https://api.cerebras.ai/v1` while Credential Manager held a Groq key — `401` on every request, and every correction silently returned nothing.
 - **Fix:**
-  1. Make `AiBaseUrl` and `AiModel` in `%APPDATA%\GrammarFixer\settings.json` match the key's provider.
-  2. Save the key again, either in Settings (**Save key**) or from a shell:
-     ```powershell
-     cmdkey /generic:GrammarFixer_ApiKey /user:grammarfixer_user /pass:<YOUR_API_KEY>
-     ```
+  1. In Settings, select the endpoint and check its base URL and model.
+  2. Type the key again and press **Save**.
 
-### `AI: no API key found`
+### `AI: no API key saved for this endpoint`
 
-- Neither `GrammarFixer_ApiKey` nor the legacy `GrammarFixer_GroqApiKey` is in Credential Manager, and none of `PROMPT_ENHANCER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY` is set in the environment. Save the key in Settings.
+- The endpoint in use has no key for its current host. A key is only used for the host it was entered for, so enter it again after changing the address.
+- Only the first endpoint also reads the legacy `GrammarFixer_GroqApiKey` entry and the `PROMPT_ENHANCER_API_KEY`, `GROQ_API_KEY` and `OPENAI_API_KEY` environment variables.
 
 ### Nothing happens when the hotkey is pressed
 
-- Endpoint or model is empty (`AiBaseUrl` / `AiModel`), or no key is stored — the log shows `AI: no API key found`.
+- The endpoint in use has no base URL or model, or no key is stored (the log shows `AI: no API key saved for this endpoint`).
 - The foreground app is in `DeniedApps` (default: `GrammarFixer`, `devenv`, `rider`, `code`), or `AllowedApps` is non-empty and does not include it.
 - Nothing was selected and the focused control exposed no text to UI Automation. Try the correction window (`Ctrl+Alt+Shift+G`) and paste the text there.
 

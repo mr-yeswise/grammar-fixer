@@ -14,11 +14,11 @@ Only the latest release gets fixes. Windows and Linux share one version since 1.
 
 ## What the app is designed to protect
 
-- **API keys.** Windows keeps them in Credential Manager. Linux keeps them in libsecret, bound to the endpoint host, so a changed endpoint URL cannot receive a key saved for another host. Keys are never written to config files, never accepted as command-line arguments and never sent across a redirect.
+- **API keys.** Windows keeps them in Credential Manager, Linux in libsecret. Both bind a key to the endpoint host, so a changed endpoint URL cannot receive a key saved for another host. On Windows they are never written to the settings file. They are never accepted as command-line arguments and never sent across a redirect.
 - **Your clipboard.** On Linux an empty selection never falls back to the clipboard, copies are marked sensitive for clipboard managers, and the previous clipboard is restored after an automatic paste.
 - **Prompt injection.** Selected text is sent as delimited data. On Linux a fix that no longer resembles the input is held back instead of copied.
-- **Transport.** HTTPS is required except for localhost endpoints.
-- **Nothing else leaves the machine.** Every network call both builds make goes to the endpoint you configured — the chat-completions request, plus the model list behind `grammarfix models`. No telemetry, no analytics, no update check.
+- **Transport.** Linux requires HTTPS except for localhost endpoints. Windows also accepts an `http://` address, for example for a model on your own network. Text and keys sent that way are not encrypted, so use HTTPS for anything outside it.
+- **Nothing else leaves the machine.** Every network call both builds make goes to the endpoint you configured — the chat-completions request, the model list (Settings on Windows, `grammarfix models` on Linux) and, on Windows, an empty request that opens the connection early. No telemetry, no analytics, no update check.
 
 The Linux security model is described in detail in [`linux/README.md`](linux/README.md#security).
 

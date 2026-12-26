@@ -29,6 +29,10 @@ public sealed class CorrectionPipeline : IDisposable
         _debounce.Interval = settings.DebounceMs;
     }
 
+    /// <summary>Another endpoint, model or context may give another answer, so each has its own results.</summary>
+    private string CacheKey(string mode, string context, string text)
+        => $"{mode}:{_settings.ActiveEndpoint?.Id}:{_settings.ActiveEndpoint?.BaseUrl}:{_settings.ActiveEndpoint?.Model}:{context.Length}:{context}:{text}";
+
     public void Queue(string text)
     {
         _pendingText = text;
@@ -44,19 +48,16 @@ public sealed class CorrectionPipeline : IDisposable
         if (string.IsNullOrWhiteSpace(text)) return null;
         DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"Pipeline (Fix): text length={text.Length}");
 
-        var cacheKey = "fix:" + text;
+        var context = ContextFile.ForRequest(ContextFile.Load());
+        var cacheKey = CacheKey("fix", context, text);
         if (_cache.TryGet(cacheKey, out var cached))
             return cached with { FromCache = true };
 
-        if (_aiClient is not { IsConfigured: true })
-        {
-            DiagnosticLogger.Log(DiagnosticLogLevel.Warn, "Pipeline: AiClient is not configured");
-            return null;
-        }
+        if (_aiClient == null) return null;
 
         _cts.Cancel();
-        _cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var result = await _aiClient.CorrectAsync(text, _cts.Token);
+        _cts = new CancellationTokenSource();
+        var result = await _aiClient.CorrectAsync(text, context, _cts.Token);
         if (result != null) _cache.Set(cacheKey, result);
         return result;
     }
@@ -66,16 +67,16 @@ public sealed class CorrectionPipeline : IDisposable
         if (string.IsNullOrWhiteSpace(text)) return null;
         DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"Pipeline (Enhance): text length={text.Length}");
 
-        var cacheKey = "enh:" + text;
+        var context = ContextFile.ForRequest(ContextFile.Load());
+        var cacheKey = CacheKey("enh", context, text);
         if (_cache.TryGet(cacheKey, out var cached))
             return cached with { FromCache = true };
 
-        if (_aiClient is not { IsConfigured: true })
-            return null;
+        if (_aiClient == null) return null;
 
         _cts.Cancel();
-        _cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var result = await _aiClient.EnhanceAsync(text, _cts.Token);
+        _cts = new CancellationTokenSource();
+        var result = await _aiClient.EnhanceAsync(text, context, _cts.Token);
         if (result != null) _cache.Set(cacheKey, result);
         return result;
     }
@@ -84,7 +85,9 @@ public sealed class CorrectionPipeline : IDisposable
     {
         var text = _pendingText;
         if (string.IsNullOrWhiteSpace(text)) return;
-        var result = await CorrectNowAsync(text);
+        CorrectionResult? result;
+        try { result = await CorrectNowAsync(text); }
+        catch (AiException) { return; } // already in the log
         if (result != null) CorrectionReady?.Invoke(result);
     }
 

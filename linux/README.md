@@ -50,7 +50,7 @@ Download `grammarfix-<version>-1.fc45.noarch.rpm` from the
 [latest release](https://github.com/mr-yeswise/grammar-fixer/releases/latest), then:
 
 ```bash
-sudo dnf install ./grammarfix-1.3.0-1.fc45.noarch.rpm
+sudo dnf install ./grammarfix-*.noarch.rpm
 grammarfix key --set                                    # hidden prompt -> libsecret, bound to the endpoint host
 grammarfix selftest
 ```

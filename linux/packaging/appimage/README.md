@@ -19,8 +19,8 @@ packaging/appimage/
 ```bash
 cd linux
 ./packaging/appimage/build-appimage.sh
-# -> build/appimage/grammarfix-1.3.0-x86_64.AppImage
-./build/appimage/grammarfix-1.3.0-x86_64.AppImage selftest
+# -> build/appimage/grammarfix-2.0.0-x86_64.AppImage
+./build/appimage/grammarfix-2.0.0-x86_64.AppImage selftest
 ```
 
 Needs `bash`, `curl` (or `wget`), `sha256sum`, `tar` and **`desktop-file-validate`**

@@ -54,6 +54,6 @@ CI runs the client suite and builds both packages on every pull request that tou
 
 ## Releasing
 
-1. Bump the version together — `linux/grammarfix/__init__.py`, the spec's `Version:` and `%changelog`, the Scoop and winget manifests — add a `CHANGELOG.md` entry, and merge to `main`.
-2. Publish a GitHub release with a tag like `v1.3.0`. `build.yml` attaches `GrammarFixer.exe`; `linux.yml` attaches the Fedora RPM and the AppImage.
-3. Set the Scoop manifest's `hash` to the SHA256 of the attached exe.
+1. Bump the version together — `GrammarFixer.csproj`, `linux/grammarfix/__init__.py`, the spec's `Version:` and `%changelog`, the Scoop and winget manifests — add a `CHANGELOG.md` entry, and merge to `main`.
+2. Publish a GitHub release with a tag like `v2.0.0`. `build.yml` attaches `GrammarFixer.exe`; `linux.yml` attaches the Fedora RPM and the AppImage.
+3. Set the Scoop `hash` and the winget `InstallerSha256` to the SHA256 of the attached exe, and add the checksums to the release notes.

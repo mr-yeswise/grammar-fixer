@@ -16,19 +16,29 @@ public sealed class HotkeyManager : IDisposable
     private bool _ctrlDown;
     private bool _altDown;
     private bool _shiftDown;
+    private bool _fired; // holding the keys down must not fire again
 
     public event Action? HotkeyPressed;
 
-    public HotkeyManager(string hotkey = "Ctrl+Alt+G")
+    /// <param name="hook">Shared with the other hotkey and the typing tracker: one global hook per app
+    /// keeps the cost added to every key press down.</param>
+    public HotkeyManager(KeyboardHook hook, string hotkey = "Ctrl+Alt+G")
     {
         ParseHotkey(hotkey);
-        _hook = new KeyboardHook();
+        _hook = hook;
         _hook.KeyDown += OnKeyDown;
         _hook.KeyUp   += OnKeyUp;
     }
 
-    public void Start() => _hook.Install();
-    public void Stop()  => _hook.Uninstall();
+    /// <summary>True for text such as "Ctrl+Alt+G" that <see cref="UpdateHotkey"/> can use.</summary>
+    public static bool IsValid(string hotkey)
+    {
+        var parts = hotkey.Split('+', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1
+            && Enum.TryParse<Key>(parts[^1], ignoreCase: true, out var key) && Enum.IsDefined(key)
+            && parts[..^1].All(p => p.ToLowerInvariant() is "ctrl" or "alt" or "shift");
+    }
+
     public void UpdateHotkey(string hotkey) => ParseHotkey(hotkey);
 
     private void ParseHotkey(string hotkey)
@@ -49,14 +59,17 @@ public sealed class HotkeyManager : IDisposable
         if (key == _triggerKey
             && (!_needCtrl  || _ctrlDown)
             && (!_needAlt   || _altDown)
-            && (!_needShift || _shiftDown))
+            && (!_needShift || _shiftDown)
+            && !_fired)
         {
+            _fired = true;
             HotkeyPressed?.Invoke();
         }
     }
 
     private void OnKeyUp(Key key)
     {
+        if (key == _triggerKey) _fired = false;
         if (key is Key.LeftCtrl  or Key.RightCtrl)  _ctrlDown  = false;
         if (key is Key.LeftAlt   or Key.RightAlt)   _altDown   = false;
         if (key is Key.LeftShift or Key.RightShift) _shiftDown = false;
@@ -66,6 +79,5 @@ public sealed class HotkeyManager : IDisposable
     {
         _hook.KeyDown -= OnKeyDown;
         _hook.KeyUp   -= OnKeyUp;
-        _hook.Dispose();
     }
 }

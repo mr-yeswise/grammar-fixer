@@ -8,7 +8,7 @@
 %global unit       grammarfix-ydotoold.service
 
 Name:           grammarfix
-Version:        1.3.0
+Version:        2.0.0
 Release:        1%{?dist}
 Summary:        Fix grammar or enhance prompts with AI, in any application
 
@@ -93,6 +93,12 @@ gtk4-update-icon-cache -q -t -f %{_datadir}/icons/hicolor &>/dev/null || :
 %{_userunitdir}/%{unit}
 
 %changelog
+* Sat Dec 26 2026 Fadi Abdul Salam <mr-yeswise@users.noreply.github.com> - 2.0.0-1
+- Prompt spec v1.1.0: Fix changes only what is wrong and keeps the tone, Enhance
+  works for any topic and keeps every detail and method the user asked for, and
+  both correct y and z swapped by switching between German and English keyboards
+- Version aligned with the Windows app: both ship 2.0.0
+
 * Sat Nov 28 2026 Fadi Abdul Salam <mr-yeswise@users.noreply.github.com> - 1.3.0-1
 - Prompts now come from the shared prompt spec (prompts/ v1.0.0) that the
   Windows app also loads: grammar.md, enhance.md and contract.json are staged

@@ -1,52 +1,74 @@
 using System.Net;
 using AdysTech.CredentialManager;
+using GrammarFixer.Models;
 
 namespace GrammarFixer.Services;
 
 /// <summary>
-/// Stores/retrieves the AI API key via Windows Credential Manager (DPAPI), with
-/// automatic fallback to the PROMPT_ENHANCER_API_KEY / GROQ_API_KEY / OPENAI_API_KEY
-/// environment variables. No file is ever read for the key.
+/// Stores one API key per endpoint in Windows Credential Manager (DPAPI). No key is ever written to a file.
+/// The user name of each entry holds the host the key was entered for, so a key is never sent to another
+/// host after the address of its endpoint is changed. The default endpoint falls back to the
+/// PROMPT_ENHANCER_API_KEY / GROQ_API_KEY / OPENAI_API_KEY environment variables.
 /// </summary>
 public static class CredentialService
 {
     private const string TargetName     = "GrammarFixer_ApiKey";
     private const string LegacyGroqName = "GrammarFixer_GroqApiKey";
+    private const string UnboundUser    = "grammarfixer_user"; // entries from versions with one endpoint
 
-    public static void SaveApiKey(string apiKey)
+    private static string TargetFor(AiEndpoint endpoint)
+        => endpoint.Id == AiEndpoint.DefaultId ? TargetName : $"{TargetName}_{endpoint.Id}";
+
+    public static void SaveApiKey(AiEndpoint endpoint, string apiKey)
+        => CredentialManager.SaveCredentials(TargetFor(endpoint), new NetworkCredential(endpoint.Host, apiKey));
+
+    public static string? LoadApiKey(AiEndpoint endpoint)
     {
-        var cred = new NetworkCredential("grammarfixer_user", apiKey);
-        CredentialManager.SaveCredentials(TargetName, cred);
-    }
-
-    public static string? LoadApiKey()
-    {
-        try
-        {
-            var cred = CredentialManager.GetCredentials(TargetName);
-            if (!string.IsNullOrWhiteSpace(cred?.Password)) return cred.Password.Trim();
-        }
-        catch { }
-
-        try
-        {
-            var legacy = CredentialManager.GetCredentials(LegacyGroqName);
-            if (!string.IsNullOrWhiteSpace(legacy?.Password)) return legacy.Password.Trim();
-        }
-        catch { }
+        var isDefault = endpoint.Id == AiEndpoint.DefaultId;
+        var stored = Read(TargetFor(endpoint));
+        if (stored != null)
+            return stored.UserName == UnboundUser || stored.UserName == endpoint.Host ? stored.Password.Trim() : null;
+        if (!isDefault) return null;
+        if (Read(LegacyGroqName) is { } legacy) return legacy.Password.Trim();
 
         foreach (var envName in new[] { "PROMPT_ENHANCER_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY" })
         {
             var val = Environment.GetEnvironmentVariable(envName);
             if (!string.IsNullOrWhiteSpace(val)) return val.Trim();
         }
-
         return null;
     }
 
-    public static void DeleteApiKey()
+    /// <summary>Ties a key from an older version to the host it has been used with.</summary>
+    public static void BindKeyToHost(AiEndpoint endpoint)
     {
-        try { CredentialManager.RemoveCredentials(TargetName); } catch { }
+        try
+        {
+            var stored = Read(TargetFor(endpoint));
+            if (stored == null && endpoint.Id == AiEndpoint.DefaultId) stored = Read(LegacyGroqName);
+            else if (stored?.UserName != UnboundUser) return;
+            if (stored != null && endpoint.Host.Length > 0) SaveApiKey(endpoint, stored.Password);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLogger.Log(DiagnosticLogLevel.Warn, $"Credentials: could not bind the key: {ex.GetType().Name}");
+        }
+    }
+
+    public static void DeleteApiKey(AiEndpoint endpoint)
+    {
+        try { CredentialManager.RemoveCredentials(TargetFor(endpoint)); } catch { }
+        if (endpoint.Id != AiEndpoint.DefaultId) return;
         try { CredentialManager.RemoveCredentials(LegacyGroqName); } catch { }
+    }
+
+    private static NetworkCredential? Read(string target)
+    {
+        try
+        {
+            var cred = CredentialManager.GetCredentials(target);
+            return string.IsNullOrWhiteSpace(cred?.Password) ? null : cred;
+        }
+        catch { return null; }
     }
 }

@@ -8,15 +8,26 @@ using GrammarFixer.Services;
 
 namespace GrammarFixer.UI;
 
+/// <summary>
+/// Settings. Everything here, saved endpoints and their keys included, is only stored on Save.
+/// The endpoint part is in SettingsWindow.Endpoints.cs.
+/// </summary>
 public partial class SettingsWindow : Window
 {
     private readonly AppController _controller;
+    private string _savedContext = "";
 
     public SettingsWindow(AppController controller)
     {
         InitializeComponent();
         _controller = controller;
         LoadValues();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        WindowActivation.UseDarkTitleBar(this);
     }
 
     private void LoadValues()
@@ -33,23 +44,55 @@ public partial class SettingsWindow : Window
         AutostartCheck.IsChecked           = AutostartHelper.IsAutostartEnabled();
 
         AutoReplaceCheck.IsChecked         = s.AutoReplaceOnHotkey;
-        AiBaseUrlBox.Text                  = s.AiBaseUrl;
-        AiModelBox.Text                    = s.AiModel;
         AiTimeoutBox.Text                  = s.AiTimeoutMs.ToString();
+        LoadEndpoints(s);
 
-        var hasKey = !string.IsNullOrWhiteSpace(CredentialService.LoadApiKey());
-        ApiKeyStatus.Text = hasKey
-            ? "API key is stored in Windows Credential Manager ✓"
-            : "No API key stored — AI correction is disabled until a key is added";
+        _savedContext   = ContextFile.Load();
+        ContextBox.Text = _savedContext;
     }
+
+    private void Context_Changed(object sender, TextChangedEventArgs e)
+    {
+        var length   = ContextBox.Text.Trim().Length;
+        var personal = ContextFile.CountPersonalLines(ContextBox.Text);
+        ContextCount.Text = $"{length} of {ContextFile.MaxLength} characters"
+            + (length > ContextFile.MaxLength ? $". Only the first {ContextFile.MaxLength} are sent" : "")
+            + (personal > 0 ? $". Not sent, looks personal: {personal} {(personal == 1 ? "line" : "lines")}" : "");
+        var warn = personal > 0 || length > ContextFile.MaxLength;
+        ContextCount.Foreground = (System.Windows.Media.Brush)FindResource(warn ? "ErrorTextBrush" : "MutedBrush");
+    }
+
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        // An unreadable shortcut would crash the app when it is applied.
+        var fixOk    = MarkValid(HotkeyBox, HotkeyManager.IsValid(HotkeyBox.Text.Trim()));
+        var windowOk = MarkValid(CorrectionWindowHotkeyBox, HotkeyManager.IsValid(CorrectionWindowHotkeyBox.Text.Trim()));
+        if (!fixOk || !windowOk)
+        {
+            SaveError.Text = "Write shortcuts like Ctrl+Alt+G";
+            return;
+        }
+
         var s = _controller.Settings;
+        if (!SaveEndpoints(s)) return; // says why itself
+
+        // Only when it was edited here, so a change made in another editor meanwhile is kept.
+        if (ContextBox.Text != _savedContext)
+        {
+            try { ContextFile.Save(ContextBox.Text); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SaveError.Text = "The context file could not be written";
+                return;
+            }
+            _savedContext = ContextBox.Text;
+        }
+
         s.Enabled                = EnabledCheck.IsChecked == true;
         s.HotkeyTrigger          = HotkeyBox.Text.Trim();
         s.CorrectionWindowHotkey = CorrectionWindowHotkeyBox.Text.Trim();
-        s.DebounceMs             = int.TryParse(DebounceBox.Text, out var ms) ? ms : 400;
+        s.DebounceMs             = int.TryParse(DebounceBox.Text, out var ms) ? Math.Clamp(ms, 150, 5_000) : 400;
         s.UxMode                 = ReviewRadio.IsChecked == true ? UxMode.ReviewSuggestions : UxMode.OneClickRewrite;
         s.AllowedApps            = AllowedAppsBox.Text
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
@@ -59,8 +102,6 @@ public partial class SettingsWindow : Window
             .Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
 
         s.AutoReplaceOnHotkey  = AutoReplaceCheck.IsChecked == true;
-        s.AiBaseUrl            = string.IsNullOrWhiteSpace(AiBaseUrlBox.Text) ? s.AiBaseUrl : AiBaseUrlBox.Text.Trim();
-        s.AiModel              = string.IsNullOrWhiteSpace(AiModelBox.Text)   ? s.AiModel   : AiModelBox.Text.Trim();
         s.AiTimeoutMs          = int.TryParse(AiTimeoutBox.Text, out var t) ? Math.Clamp(t, 2_000, 60_000) : 12_000;
 
         if (AutostartCheck.IsChecked == true) AutostartHelper.EnsureAutostart();
@@ -69,38 +110,11 @@ public partial class SettingsWindow : Window
         Close();
     }
 
-    private void SaveKey_Click(object sender, RoutedEventArgs e)
+    /// <summary>Red border on a field that cannot be saved.</summary>
+    private bool MarkValid(System.Windows.Controls.Control field, bool valid)
     {
-        var key = ApiKeyBox.Password;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            ApiKeyStatus.Text = "Nothing to save — box is empty.";
-            return;
-        }
-        try
-        {
-            CredentialService.SaveApiKey(key);
-            ApiKeyBox.Clear();
-            ApiKeyStatus.Text = "API key saved to Windows Credential Manager ✓";
-        }
-        catch (Exception ex)
-        {
-            ApiKeyStatus.Text = "Failed to save key: " + ex.Message;
-        }
-    }
-
-    private void ClearKey_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            CredentialService.DeleteApiKey();
-            ApiKeyBox.Clear();
-            ApiKeyStatus.Text = "API key removed — AI correction is disabled until a new key is added.";
-        }
-        catch (Exception ex)
-        {
-            ApiKeyStatus.Text = "Failed to remove key: " + ex.Message;
-        }
+        field.BorderBrush = (System.Windows.Media.Brush)FindResource(valid ? "LineBrush" : "ErrorBrush");
+        return valid;
     }
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)

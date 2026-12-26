@@ -13,6 +13,8 @@ namespace GrammarFixer.Core;
 /// 2. ValuePattern.SetValue / GetValue — Win32, WPF, UWP
 /// 3. Clipboard fallback (Ctrl+C / Ctrl+V) — Electron apps (VS Code, Slack, Discord)
 ///
+/// THREADING: call the reading and writing methods through <see cref="TextWorker"/>, never on the UI thread.
+///
 /// KEY RULE: GetSelectedText / ReplaceSelectedText NEVER send Ctrl+A.
 ///           They only operate on the current selection.
 /// </summary>
@@ -20,9 +22,6 @@ public static class UiaHelper
 {
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint   GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCaretPos(out POINT pt);
-    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT pt);
 
     // ── TARGET-WINDOW FOCUS (used by the explicit app-picker model) ───────────────
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
@@ -33,21 +32,18 @@ public static class UiaHelper
     private static extern bool IsIconic(IntPtr hWnd);
     private const int SW_RESTORE = 9;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X; public int Y; }
-
     // ── SELECTION ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Gets ONLY the currently selected text in the focused element.
-    /// Adds a short delay so hotkey modifier keys are fully released before reading.
+    /// Waits only as long as the hotkey modifiers are still held down.
     /// </summary>
     public static string? GetSelectedText()
     {
-        // Wait for Ctrl+Alt+G keys to physically release so they don't
-        // interfere with the clipboard Ctrl+C fallback.
-        System.Threading.Thread.Sleep(120);
+        // Ctrl+Alt+G must be physically released, or the Ctrl+C fallback becomes Ctrl+Alt+C.
+        KeySender.WaitForModifiersReleased();
 
+        var appReportsNoSelection = false;
         try
         {
             var focused = AutomationElement.FocusedElement;
@@ -63,13 +59,15 @@ public static class UiaHelper
                             $"UIA: GetSelectedText via TextPattern, length={text.Length}");
                         return text;
                     }
+                    appReportsNoSelection = true;
                 }
             }
         }
         catch { }
 
-        // Clipboard fallback — Ctrl+C only (no Ctrl+A)
-        return ReadSelectionViaClipboard();
+        // Clipboard fallback — Ctrl+C only (no Ctrl+A). Some apps report an empty selection even when
+        // there is one, so it still runs then, with a shorter wait.
+        return ReadSelectionViaClipboard(appReportsNoSelection ? 100 : 250);
     }
 
     /// <summary>
@@ -105,14 +103,13 @@ public static class UiaHelper
         {
             var focused = AutomationElement.FocusedElement;
             if (focused == null) return null;
-            var name = focused.Current.Name;
 
             if (focused.TryGetCurrentPattern(ValuePattern.Pattern, out var vp))
             {
                 var val = ((ValuePattern)vp).Current.Value;
                 if (!string.IsNullOrEmpty(val))
                 {
-                    DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via ValuePattern, element={name}, length={val.Length}");
+                    DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via ValuePattern, length={val.Length}");
                     return val;
                 }
             }
@@ -122,13 +119,13 @@ public static class UiaHelper
                 var txt = ((TextPattern)tp).DocumentRange.GetText(-1);
                 if (!string.IsNullOrEmpty(txt))
                 {
-                    DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via TextPattern, element={name}, length={txt.Length}");
+                    DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via TextPattern, length={txt.Length}");
                     return txt;
                 }
             }
 
             var clip = ReadViaClipboard();
-            DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via Clipboard, element={name}, length={clip?.Length ?? 0}");
+            DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: GetFocusedText via Clipboard, length={clip?.Length ?? 0}");
             return clip;
         }
         catch { return null; }
@@ -158,43 +155,36 @@ public static class UiaHelper
         catch { return SetViaClipboard(newText); }
     }
 
-    // ── CARET ───────────────────────────────────────────────────────────────────────
-
-    public static System.Windows.Point GetCaretScreenPosition()
-    {
-        try
-        {
-            var focused = AutomationElement.FocusedElement;
-            if (focused != null)
-            {
-                var rect = focused.Current.BoundingRectangle;
-                if (!rect.IsEmpty && rect.Width > 0)
-                    return new System.Windows.Point(rect.Right - 90, rect.Bottom + 6);
-            }
-        }
-        catch { }
-
-        var hwnd = GetForegroundWindow();
-        if (GetCaretPos(out var pt))
-        {
-            ClientToScreen(hwnd, ref pt);
-            return new System.Windows.Point(pt.X + 4, pt.Y + 20);
-        }
-
-        var mouse = System.Windows.Forms.Cursor.Position;
-        return new System.Windows.Point(mouse.X, mouse.Y + 20);
-    }
-
     // ── PROCESS ─────────────────────────────────────────────────────────────────────
 
-    public static string? GetForegroundProcessName()
+    /// <summary>
+    /// Process name of the app that owns a window. Store apps sit inside a window of ApplicationFrameHost,
+    /// so for those the app is the process of the window inside.
+    /// </summary>
+    public static string? GetProcessName(IntPtr hwnd)
     {
-        try
-        {
-            GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
-            return Process.GetProcessById((int)pid).ProcessName;
-        }
+        var name = NameOf(hwnd, out var frame);
+        if (name != "ApplicationFrameHost") return name;
+        for (var child = FindWindowEx(hwnd, IntPtr.Zero, null, null); child != IntPtr.Zero; child = FindWindowEx(hwnd, child, null, null))
+            if (NameOf(child, out var pid) is { } inner && pid != frame) return inner;
+        return name;
+    }
+
+    private static string? NameOf(IntPtr hwnd, out uint pid)
+    {
+        GetWindowThreadProcessId(hwnd, out pid);
+        try { using var process = Process.GetProcessById((int)pid); return process.ProcessName; }
         catch { return null; }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? title);
+
+    /// <summary>True when one of our own windows is in front. Cheap enough to call on every key press.</summary>
+    public static bool IsOwnWindow(IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out var pid);
+        return pid == (uint)Environment.ProcessId;
     }
 
     // ── TARGET-WINDOW HELPERS (explicit app-picker model) ──────────────────────────
@@ -210,9 +200,11 @@ public static class UiaHelper
         {
             if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
             var ok = SetForegroundWindow(hwnd);
-            // Give the target window time to actually become foreground. SendKeys
-            // and UIA both race if we don't wait.
-            System.Threading.Thread.Sleep(120);
+            // Key presses and UIA go to whatever is in front, so wait for the switch to finish.
+            var limit = Environment.TickCount64 + 200;
+            while (GetForegroundWindow() != hwnd && Environment.TickCount64 < limit)
+                TextWorker.Pause(5);
+            TextWorker.Pause(30); // focus inside the window settles just after
             DiagnosticLogger.Log(DiagnosticLogLevel.Info,
                 $"UIA: FocusWindow(0x{hwnd.ToInt64():X}) -> {ok}");
             return ok;
@@ -246,88 +238,83 @@ public static class UiaHelper
 
     public static IntPtr GetForegroundWindowHandle() => GetForegroundWindow();
 
-    private static string? ReadSelectionViaClipboard()
+    [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
+
+    private static string? ReadSelectionViaClipboard(int maxWaitMs)
     {
-        try
-        {
-            string? prev = null;
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-            {
-                prev = System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null;
-                System.Windows.Clipboard.Clear();
-            });
-
-            System.Windows.Forms.SendKeys.SendWait("^c"); // copy selection only, NO Ctrl+A
-            System.Threading.Thread.Sleep(100);
-
-            string? captured = null;
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                captured = System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null);
-
-            // Restore previous clipboard content
-            if (!string.IsNullOrEmpty(prev))
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    System.Windows.Clipboard.SetText(prev));
-
-            DiagnosticLogger.Log(DiagnosticLogLevel.Info,
-                $"UIA: GetSelectedText via Clipboard, length={captured?.Length ?? 0}");
-            return string.IsNullOrEmpty(captured) ? null : captured;
-        }
-        catch { return null; }
+        var captured = CopyViaClipboard(maxWaitMs); // copy selection only, NO Ctrl+A
+        DiagnosticLogger.Log(DiagnosticLogLevel.Info,
+            $"UIA: GetSelectedText via Clipboard, length={captured?.Length ?? 0}");
+        return captured;
     }
 
     private static string? ReadViaClipboard()
     {
+        KeySender.SendCtrl('A');
+        TextWorker.Pause(20);
+        return CopyViaClipboard(400);
+    }
+
+    /// <summary>
+    /// Sends Ctrl+C and returns as soon as the clipboard changes. When nothing is copied the
+    /// clipboard is left exactly as it was; otherwise the previous text is put back.
+    /// </summary>
+    private static string? CopyViaClipboard(int maxWaitMs)
+    {
         try
         {
-            string? prev = null;
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                prev = System.Windows.Clipboard.GetText());
+            var previous = WpfClipboard.ContainsText() ? WpfClipboard.GetText() : null;
+            var before   = GetClipboardSequenceNumber();
+            KeySender.SendCtrl('C');
 
-            System.Windows.Forms.SendKeys.SendWait("^a");
-            System.Threading.Thread.Sleep(60);
-            System.Windows.Forms.SendKeys.SendWait("^c");
-            System.Threading.Thread.Sleep(80);
+            var limit = Environment.TickCount64 + maxWaitMs;
+            while (GetClipboardSequenceNumber() == before)
+            {
+                if (Environment.TickCount64 >= limit) return null;
+                TextWorker.Pause(5);
+            }
 
+            // The app may still be adding formats; wait until the clipboard has text to give.
             string? captured = null;
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                captured = System.Windows.Clipboard.GetText());
+            while (string.IsNullOrEmpty(captured))
+            {
+                try { captured = WpfClipboard.ContainsText() ? WpfClipboard.GetText() : null; } catch (COMException) { }
+                if (Environment.TickCount64 >= limit) break;
+                if (string.IsNullOrEmpty(captured)) TextWorker.Pause(5);
+            }
 
-            if (!string.IsNullOrEmpty(prev))
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    System.Windows.Clipboard.SetText(prev));
-
+            if (!string.IsNullOrEmpty(previous)) WpfClipboard.SetText(previous);
             return string.IsNullOrEmpty(captured) ? null : captured;
         }
-        catch { return null; }
+        catch (Exception ex) { LogClipboardError("read", ex); return null; }
+    }
+
+    public static bool CopyToClipboard(string text)
+    {
+        try { WpfClipboard.SetText(text); return true; }
+        catch { return false; }
     }
 
     private static bool PasteViaClipboard(string text)
     {
         try
         {
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                System.Windows.Clipboard.SetText(text));
-            System.Windows.Forms.SendKeys.SendWait("^v"); // paste over selection, NO Ctrl+A
-            System.Threading.Thread.Sleep(30);
+            WpfClipboard.SetText(text);
+            var sent = KeySender.SendCtrl('V'); // paste over selection, NO Ctrl+A
+            TextWorker.Pause(30);
             DiagnosticLogger.Log(DiagnosticLogLevel.Info, $"UIA: PasteViaClipboard, length={text.Length}");
-            return true;
+            return sent;
         }
-        catch { return false; }
+        catch (Exception ex) { LogClipboardError("paste", ex); return false; }
     }
+
+    private static void LogClipboardError(string step, Exception ex)
+        => DiagnosticLogger.Log(DiagnosticLogLevel.Warn, $"UIA: clipboard {step} failed: {ex.GetType().Name} 0x{ex.HResult:X8}");
 
     private static bool SetViaClipboard(string text)
     {
-        try
-        {
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                System.Windows.Clipboard.SetText(text));
-            System.Windows.Forms.SendKeys.SendWait("^a");
-            System.Threading.Thread.Sleep(30);
-            System.Windows.Forms.SendKeys.SendWait("^v");
-            System.Threading.Thread.Sleep(30);
-            return true;
-        }
-        catch { return false; }
+        KeySender.SendCtrl('A');
+        TextWorker.Pause(20);
+        return PasteViaClipboard(text);
     }
 }
